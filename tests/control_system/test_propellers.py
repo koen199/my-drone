@@ -4,8 +4,8 @@ import pytest
 
 from simulations.control_system.mixer import Mixer
 from simulations.control_system.propellers import Propellers
-from simulations.rigid_body_simulator.frames import CoordinateSystem, Vector
-from simulations.rigid_body_simulator.rigid_body import RigidBody
+from simulator.frames import CoordinateSystem, Vector
+from simulator.rigid_body import RigidBody
 
 
 def _body_vector(components) -> Vector:

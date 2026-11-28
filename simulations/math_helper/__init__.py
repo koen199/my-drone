@@ -1,4 +1,4 @@
-from .quaternion import (
+from simulator.quaternion import (
     quaternion_conjugate,
     quaternion_derivative,
     quaternion_exp,

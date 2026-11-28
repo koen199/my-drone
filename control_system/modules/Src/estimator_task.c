@@ -1,0 +1,97 @@
+#include <stdint.h>
+#include "sensors.h"
+#include "eskf.h"
+#include "estimator_task.h"
+
+#define SAMPLES_PER_READ 16
+
+//Not MAT_DECLARE: "static MAT_DECLARE(...)" would only make the array static
+static EskState_t state;
+static float P_data[ESKF_N * ESKF_N];
+static mat P = {.rows = ESKF_N, .cols = ESKF_N, .data = P_data};
+
+static uint16_t prev_timestamp = 0;
+static uint8_t filter_started = 0;   //a flag, because 0 is a valid timestamp
+static uint16_t samples_since_accel_update = 0;
+static uint32_t time_us = 0;
+static vec3 angular_rate;
+
+static void process_imu_sample(const ImuSample_t *p_imu_sample)
+{
+    if(!filter_started){
+        eskf_init(&state, &P);
+        prev_timestamp = p_imu_sample->timestamp;
+        filter_started = 1;
+        return;
+    }
+    //The uint16_t cast keeps the difference correct across the 16-bit wrap
+    const uint16_t dt_us = (uint16_t)(p_imu_sample->timestamp - prev_timestamp);
+    const float dt = dt_us * 1e-6f;
+    prev_timestamp = p_imu_sample->timestamp;
+    time_us += dt_us;
+
+    eskf_predict(&state, &P, p_imu_sample->accel, p_imu_sample->gyro, dt);
+    angular_rate = vec3_subtract(p_imu_sample->gyro, state.bias_gyro);
+
+    if(++samples_since_accel_update >= ACCEL_UPDATE_EVERY_N_SAMPLES){
+        samples_since_accel_update = 0;
+        eskf_update_accelerometer(&state, &P, p_imu_sample->accel);
+    }
+}
+
+int estimator_task_init(void)
+{
+    filter_started = 0;
+    samples_since_accel_update = 0;
+    time_us = 0;
+    angular_rate = (vec3){0.0f, 0.0f, 0.0f};
+    return sensors_init();
+}
+
+int estimator_task_run(void)
+{
+    static ImuSample_t samples[SAMPLES_PER_READ];   //512 bytes: too big for the stack
+    int n;
+    while((n = sensors_read_imu(samples, SAMPLES_PER_READ)) > 0){
+        for(int i = 0; i < n; i++){
+            process_imu_sample(&samples[i]);
+        }
+    }
+
+    //Before the first IMU sample, eskf_init would overwrite these updates anyway
+    vec3 gps_position;
+    if(sensors_read_gps(&gps_position) && filter_started){
+        eskf_update_gps(&state, &P, gps_position);
+    }
+
+    vec3 mag_field;
+    if(sensors_read_mag(&mag_field) && filter_started){
+        eskf_update_mag(&state, &P, mag_field);
+    }
+
+    float baro_altitude;
+    if(sensors_read_baro(&baro_altitude) && filter_started){
+        eskf_update_baro(&state, &P, baro_altitude);
+    }
+    return 0;
+}
+
+const EskState_t *estimator_task_state(void)
+{
+    return &state;
+}
+
+vec3 estimator_task_angular_rate(void)
+{
+    return angular_rate;
+}
+
+uint32_t estimator_task_time_us(void)
+{
+    return time_us;
+}
+
+const mat *estimator_task_covariance(void)
+{
+    return &P;
+}

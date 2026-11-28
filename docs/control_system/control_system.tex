@@ -249,5 +249,26 @@
 	\[
 	\mathbf{f} = \mathbf{A}^{-1} \mathbf{u}
 	\]
-	
+	Because the rows of $\mathbf{A}$ are mutually orthogonal, $\mathbf{A}$ is invertible whenever $l_1, l_2, c \neq 0$, and its inverse follows directly as:
+	\[
+	\begin{bmatrix}
+		F_{t1} \\
+		F_{t2} \\
+		F_{t3} \\
+		F_{t4}
+	\end{bmatrix} =
+	\frac{1}{4}
+	\begin{bmatrix}
+		1 & -\frac{1}{l_1} & -\frac{1}{l_2} & -\frac{1}{c} \\[4pt]
+		1 & -\frac{1}{l_1} & \frac{1}{l_2} & \frac{1}{c} \\[4pt]
+		1 & \frac{1}{l_1} & \frac{1}{l_2} & -\frac{1}{c} \\[4pt]
+		1 & \frac{1}{l_1} & -\frac{1}{l_2} & \frac{1}{c}
+	\end{bmatrix}
+	\begin{bmatrix}
+		F \\
+		T_x \\
+		T_y \\
+		T_z
+	\end{bmatrix}
+	\]	
 \end{document}

@@ -47,7 +47,7 @@ from simulations.math_helper import (
     quaternion_multiply,
     rotation_matrix_to_euler,
 )
-from simulations.rigid_body_simulator import (
+from simulator import (
     RK4,
     CoordinateSystem,
     Force,

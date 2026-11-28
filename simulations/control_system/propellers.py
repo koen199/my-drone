@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..rigid_body_simulator.frames import CoordinateSystem, Force, Torque, Vector
+from simulator.frames import CoordinateSystem, Force, Torque, Vector
 from .geometry import QuadrotorGeometry
 
 

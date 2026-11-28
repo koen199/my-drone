@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from simulations.rigid_body_simulator import CoordinateSystem, RigidBody, Vector
+from simulator import CoordinateSystem, RigidBody, Vector
 
 
 @dataclass

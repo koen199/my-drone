@@ -16,9 +16,9 @@ from simulations.control_system.control_system import (
 )
 from simulations.math_helper import quaternion_from_axis_angle, quaternion_multiply, rotation_matrix_to_euler
 from simulations.control_system.propellers import Propellers
-from simulations.rigid_body_simulator.frames import CoordinateSystem, Force, Vector
-from simulations.rigid_body_simulator.rigid_body import RigidBody
-from simulations.rigid_body_simulator.solvers import RK4
+from simulator.frames import CoordinateSystem, Force, Vector
+from simulator.rigid_body import RigidBody
+from simulator.solvers import RK4
 
 GRAVITY = 9.81
 DT = 0.004
