@@ -59,9 +59,10 @@ int estimator_task_run(void)
     }
 
     //Before the first IMU sample, eskf_init would overwrite these updates anyway
-    vec3 gps_position;
-    if(sensors_read_gps(&gps_position) && filter_started){
+    vec3 gps_position, gps_velocity;
+    if(sensors_read_gps(&gps_position, &gps_velocity) && filter_started){
         eskf_update_gps(&state, &P, gps_position);
+        eskf_update_gps_velocity(&state, &P, gps_velocity);
     }
 
     vec3 mag_field;

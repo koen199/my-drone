@@ -1,0 +1,126 @@
+# Single source of truth for every tunable constant of the flight software and the simulator.
+#
+# Every table except [sim.*] is compiled into the flight software: CMake generates
+# control_system/modules/Inc/params.h from it (key -> UPPERCASE macro, float -> 1.0f,
+# int -> 1, [x, y, z] -> ((vec3){x, y, z})). Edit here, never in params.h, and rebuild
+# sim_interface.dll: the simulator refuses a DLL built from different values.
+#
+# [sim.*] is read by the Python simulator only, at startup: no rebuild needed.
+#
+# Write floats with a decimal point (8.0, not 8): an integer becomes a C int.
+
+# ---------------------------------------------------------------------------
+# Shared by the flight software and the simulator
+# ---------------------------------------------------------------------------
+[physics]
+gravity_magnitude = 9.81                # [m/s^2]
+mag_field_n = [0.0, 0.407, -0.914]      # Earth field direction, ENU (Belgium: inclination ~66 deg, declination ignored)
+
+[timing]
+imu_period_us = 625                     # [us], 1.6 kHz IMU output data rate
+
+# ---------------------------------------------------------------------------
+# Flight software: the controller's model of the airframe.
+# Placeholder values: replace with measured ones before flight.
+# ---------------------------------------------------------------------------
+[vehicle]
+drone_mass = 1.0                        # [kg]
+drone_inertia_xx = 0.010                # [kg m^2]
+drone_inertia_yy = 0.010                # [kg m^2]
+drone_inertia_zz = 0.020                # [kg m^2]
+arm_l1 = 0.08                           # [m] moment arm for Tx, |y| of each motor
+arm_l2 = 0.08                           # [m] moment arm for Ty, |x| of each motor
+drag_thrust_ratio = 0.016               # [m] c = kd / kt
+thrust_coeff = 1.0e-5                   # [N s^2/rad^2] kt
+ft_max = 8.0                            # [N] per motor
+
+[control]
+tilt_cos_min = 0.5                      # F = Fz / cos(tilt) is capped at 60 degrees tilt
+
+# Altitude: [1/s], outputs a vertical speed setpoint
+kp_alt = 1.5
+vz_min = -1.0                           # [m/s]
+vz_max = 1.5                            # [m/s]
+
+# Vertical speed PID, in [m/s^2] per [m/s]
+kp_vz = 4.0
+ki_vz = 2.0
+kd_vz = 0.0
+i_limit_vz = 15.0                       # [m/s^2], must exceed g: the integrator carries the hover thrust
+hover_preload = 0.8                     # integrator preload while disarmed, fraction of g
+
+# Attitude: [1/s], outputs an angular rate setpoint
+kp_att_x = 6.0
+kp_att_y = 6.0
+kp_att_z = 3.0
+
+# Rate PID, in [rad/s^2] per [rad/s]
+kp_rate_x = 20.0
+ki_rate_x = 5.0
+kd_rate_x = 0.05
+kp_rate_y = 20.0
+ki_rate_y = 5.0
+kd_rate_y = 0.05
+kp_rate_z = 10.0
+ki_rate_z = 2.0
+kd_rate_z = 0.0
+i_limit_rate = 20.0                     # [rad/s^2]
+
+d_filter_alpha = 0.2                    # weight of the newest derivative sample, 1 = unfiltered
+
+[eskf]
+# IMU noise densities (sigma). White noise from the ICM-42670-P datasheet, bias walk is a guess.
+sigma_accel = 9.81e-4                   # [m/s^2/sqrt(Hz)]
+sigma_gyro = 1.2e-4                     # [rad/s/sqrt(Hz)]
+sigma_bias_accel = 1.0e-4               # [m/s^3/sqrt(Hz)]
+sigma_bias_gyro = 1.0e-5                # [rad/s^2/sqrt(Hz)]
+
+sigma_gps_pos_x = 0.5                   # [m]
+sigma_gps_pos_y = 0.5                   # [m]
+sigma_gps_pos_z = 2.0                   # [m]
+
+# Doppler velocity, independent of the position fix (u-blox NAV-PVT: ~0.05 m/s). Vertical is ~2x worse.
+sigma_gps_vel_xy = 0.1                  # [m/s]
+sigma_gps_vel_z = 0.2                   # [m/s]
+
+sigma_baro = 0.5                        # [m]
+
+# Far above the sensor noise (~0.04): the board is never truly static
+sigma_accel_corr = 0.5                  # [m/s^2]
+# Skip the accel update when | |z - b_a| - g | exceeds this: the drone is accelerating
+accel_gate = 0.2                        # [m/s^2]
+accel_update_every_n_samples = 20       # 80 Hz at 1.6 kHz
+
+sigma_mag = 0.05                        # of the normalized direction
+
+# Initial sigma of the error state. Must not be 0, or every measurement is ignored.
+sigma_init_pos = 10.0                   # [m]
+sigma_init_vel = 1.0                    # [m/s]
+sigma_init_theta = 0.1                  # [rad]
+sigma_init_bias_gyro = 0.01             # [rad/s]
+sigma_init_bias_accel = 0.1             # [m/s^2]
+
+# ---------------------------------------------------------------------------
+# Simulator only
+# ---------------------------------------------------------------------------
+[sim.timing]
+# Multiples of [timing] imu_period_us, which is also the physics step
+control_every = 4                       # 400 Hz
+mag_baro_every = 32                     # 50 Hz
+gps_every = 160                         # 10 Hz
+
+# The simulated (true) airframe. Every [vehicle] key not set here takes the [vehicle]
+# value; set one to test the controller against a plant it was not tuned for, e.g.
+#   drone_mass = 1.2
+[sim.plant]
+
+# True sensor errors. --no-noise zeroes all of them.
+[sim.noise]
+accel_density = 9.81e-4                 # [m/s^2/sqrt(Hz)] white noise
+gyro_density = 1.2e-4                   # [rad/s/sqrt(Hz)] white noise
+gyro_bias = [0.005, -0.004, 0.003]      # [rad/s], constant
+accel_bias = [0.05, -0.03, 0.04]        # [m/s^2], constant
+sigma_gps = 0.3                         # [m]
+sigma_gps_vel = 0.05                    # [m/s], Doppler: independent of the position noise
+sigma_baro = 0.1                        # [m]
+sigma_mag = 0.01                        # of the unit field direction

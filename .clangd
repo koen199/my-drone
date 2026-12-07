@@ -1,0 +1,6 @@
+# clangd (installed by the STM32Cube extensions) needs a compile_commands.json to resolve
+# includes and cross-file navigation. The host build of sim_interface.dll compiles all of
+# control_system/modules plus the sim interface, so use its database for the whole repo.
+# Generate it with the default build task (Ctrl+Shift+B).
+CompileFlags:
+  CompilationDatabase: control_system/sim_interface/build/host

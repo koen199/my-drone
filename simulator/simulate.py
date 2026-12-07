@@ -6,9 +6,11 @@ Closed-loop test of the compiled flight software against the rigid body simulato
                     '-- IMU / mag / baro / GPS <- RigidBody <-'
 
 Physics and IMU run at 1.6 kHz (the real IMU rate), the DLL is stepped at
-400 Hz, magnetometer and barometer arrive at 50 Hz and GPS at 10 Hz. The
-airframe below mirrors control_system/modules/Inc/control_params.h; change it
-to test the controller against a plant it was not tuned for.
+400 Hz, magnetometer and barometer arrive at 50 Hz and GPS at 10 Hz.
+
+Every constant comes from params.toml, read at startup: the same file the DLL is
+compiled from. To test the controller against a plant it was not tuned for, set
+[vehicle] keys under [sim.plant] there.
 
 Usage:
     python -m simulator.simulate [--dll PATH] [--duration S] [--no-noise] [--no-plot]
@@ -23,29 +25,36 @@ import numpy as np
 
 from simulator.control_system_dll import DEFAULT_DLL_PATH, ControlSystemDLL
 from simulator.frames import CoordinateSystem, Force, Torque, Vector
+from simulator.params import load_params, params_hash, plant
 from simulator.rigid_body import RigidBody
 from simulator.solvers import RK4
 
 # ---------------------------------------------------------------------------
-# Timing
+# All constants: params.toml
 # ---------------------------------------------------------------------------
-IMU_PERIOD_US = 625                 # 1.6 kHz, also the physics step
-DT = IMU_PERIOD_US * 1e-6
-CONTROL_EVERY = 4                   # 400 Hz
-MAG_BARO_EVERY = 32                 # 50 Hz
-GPS_EVERY = 160                     # 10 Hz
+PARAMS = load_params()
+_PLANT = plant(PARAMS)
+_SIM = PARAMS["sim"]
 
-# ---------------------------------------------------------------------------
-# Airframe (control_params.h) and environment (eskf.h)
-# ---------------------------------------------------------------------------
-GRAVITY = 9.81
-MASS = 1.0
-INERTIA = np.diag([0.010, 0.010, 0.020])
-ARM_L1 = 0.08                       # |y| of each motor, roll arm
-ARM_L2 = 0.08                       # |x| of each motor, pitch arm
-DRAG_THRUST_RATIO = 0.016           # c = kd / kt
-FT_MAX = 8.0                        # [N] per motor
-MAG_FIELD_N = np.array([0.0, 0.407, -0.914])   # ENU direction
+# Timing
+IMU_PERIOD_US = PARAMS["timing"]["imu_period_us"]   # also the physics step
+DT = IMU_PERIOD_US * 1e-6
+CONTROL_EVERY = _SIM["timing"]["control_every"]
+MAG_BARO_EVERY = _SIM["timing"]["mag_baro_every"]
+GPS_EVERY = _SIM["timing"]["gps_every"]
+
+# Environment
+GRAVITY = PARAMS["physics"]["gravity_magnitude"]
+MAG_FIELD_N = np.array(PARAMS["physics"]["mag_field_n"])   # ENU direction
+ACCEL_GATE = PARAMS["eskf"]["accel_gate"]   # [m/s^2], accel update skipped outside g +/- this
+
+# Simulated (true) airframe: [vehicle] with the [sim.plant] overrides
+MASS = _PLANT["drone_mass"]
+INERTIA = np.diag([_PLANT["drone_inertia_xx"], _PLANT["drone_inertia_yy"], _PLANT["drone_inertia_zz"]])
+ARM_L1 = _PLANT["arm_l1"]                   # |y| of each motor, roll arm
+ARM_L2 = _PLANT["arm_l2"]                   # |x| of each motor, pitch arm
+DRAG_THRUST_RATIO = _PLANT["drag_thrust_ratio"]
+FT_MAX = _PLANT["ft_max"]
 
 # Motors 1..4 relative to the CoG (simulations/control_system/geometry.py,
 # matches mixer.c), and spin about +z_b: +1 CCW, -1 CW.
@@ -62,21 +71,28 @@ OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 _BODY_ORIGIN = Vector(components=np.zeros(3), coordinate_system=CoordinateSystem.BODY)
 
 
+_NOISE = _SIM["noise"]
+
+
 @dataclass
 class SensorNoise:
-    """White noise per sample plus a constant gyro / accel bias. Zero = ideal sensors."""
+    """White noise per sample plus a constant gyro / accel bias. Defaults: [sim.noise]."""
 
-    sigma_accel: float = 9.81e-4 / np.sqrt(DT)     # [m/s^2], density from eskf.h
-    sigma_gyro: float = 1.2e-4 / np.sqrt(DT)       # [rad/s]
-    gyro_bias: np.ndarray = field(default_factory=lambda: np.array([0.005, -0.004, 0.003]))
-    accel_bias: np.ndarray = field(default_factory=lambda: np.array([0.05, -0.03, 0.04]))
-    sigma_gps: float = 0.3                         # [m]
-    sigma_baro: float = 0.1                        # [m]
-    sigma_mag: float = 0.01                        # of the unit field direction
+    sigma_accel: float = _NOISE["accel_density"] / np.sqrt(DT)   # [m/s^2] per sample
+    sigma_gyro: float = _NOISE["gyro_density"] / np.sqrt(DT)     # [rad/s] per sample
+    gyro_bias: np.ndarray = field(default_factory=lambda: np.array(_NOISE["gyro_bias"]))
+    accel_bias: np.ndarray = field(default_factory=lambda: np.array(_NOISE["accel_bias"]))
+    sigma_gps: float = _NOISE["sigma_gps"]
+    sigma_gps_vel: float = _NOISE["sigma_gps_vel"]
+    sigma_baro: float = _NOISE["sigma_baro"]
+    sigma_mag: float = _NOISE["sigma_mag"]
 
     @classmethod
     def ideal(cls) -> "SensorNoise":
-        return cls(0.0, 0.0, np.zeros(3), np.zeros(3), 0.0, 0.0, 0.0)
+        return cls(
+            sigma_accel=0.0, sigma_gyro=0.0, gyro_bias=np.zeros(3), accel_bias=np.zeros(3),
+            sigma_gps=0.0, sigma_gps_vel=0.0, sigma_baro=0.0, sigma_mag=0.0,
+        )
 
 
 def setpoint(t: float) -> tuple[float, float, float, float]:
@@ -150,7 +166,7 @@ def simulate(
     """Fly the setpoint profile and return the log, one row per controller step."""
     noise = noise or SensorNoise()
     rng = np.random.default_rng(seed)
-    fc = ControlSystemDLL(dll_path)
+    fc = ControlSystemDLL(dll_path, expected_params_hash=params_hash(PARAMS))
     fc.init()
 
     drone = RigidBody(inertia_body=INERTIA, mass=MASS, cog_position=_BODY_ORIGIN)
@@ -212,7 +228,8 @@ def simulate(
             fc.push_mag(R_nb.T @ (MAG_FIELD_N / np.linalg.norm(MAG_FIELD_N)) + white(noise.sigma_mag))
             fc.push_baro(drone.position[2] + white(noise.sigma_baro, 1)[0])
         if k % GPS_EVERY == 0:
-            fc.push_gps(drone.position + white(noise.sigma_gps))
+            fc.push_gps(drone.position + white(noise.sigma_gps),
+                        drone.velocity + white(noise.sigma_gps_vel))
 
         solver.step(DT)
         clamp_to_ground(drone)
@@ -242,9 +259,6 @@ def print_summary(log: dict[str, np.ndarray]) -> None:
               f"{alt_est:>13.3f}{att_est:>13.2f}")
     bias_err = np.rad2deg(log["bias_gyro_est"][-1] - log["gyro_bias"])
     print(f"\nfinal gyro bias error [deg/s]: {np.array2string(bias_err, precision=3)}")
-
-
-ACCEL_GATE = 0.25  # [m/s^2], eskf.h: accel update skipped outside g +/- this
 
 
 def plot_acceleration(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
@@ -282,7 +296,7 @@ def plot(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
     import matplotlib.pyplot as plt
 
     t, sp = log["time"], log["setpoint"]
-    fig, axes = plt.subplots(5, 1, figsize=(10, 13), sharex=True)
+    fig, axes = plt.subplots(7, 1, figsize=(10, 18), sharex=True)
     fig.suptitle("sim_interface.dll vs rigid body")
 
     axes[0].plot(t, sp[:, 0], "--", label="setpoint")
@@ -290,18 +304,25 @@ def plot(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
     axes[0].plot(t, log["position_est"][:, 2], ":", label="estimate")
     axes[0].set_ylabel("altitude [m]")
 
-    for i, name in enumerate(("roll", "pitch", "yaw")):
+    # No x / y setpoint: the controller only holds altitude and attitude
+    for i, name in enumerate("xy"):
         ax = axes[1 + i]
+        ax.plot(t, log["position"][:, i], color="tab:orange", label="true")
+        ax.plot(t, log["position_est"][:, i], ":", color="tab:green", label="estimate")
+        ax.set_ylabel(f"{name} position [m]")
+
+    for i, name in enumerate(("roll", "pitch", "yaw")):
+        ax = axes[3 + i]
         ax.plot(t, np.rad2deg(sp[:, 1 + i]), "--", label="setpoint")
         ax.plot(t, np.rad2deg(log["euler"][:, i]), label="true")
         ax.plot(t, np.rad2deg(log["euler_est"][:, i]), ":", label="estimate")
         ax.set_ylabel(f"{name} [deg]")
 
     for i in range(4):
-        axes[4].plot(t, log["thrusts"][:, i], linewidth=0.9, label=f"M{i + 1}")
-    axes[4].axhline(MASS * GRAVITY / 4.0, color="black", linewidth=0.6, alpha=0.5, label="hover")
-    axes[4].set_ylabel("thrust [N]")
-    axes[4].set_xlabel("time [s]")
+        axes[6].plot(t, log["thrusts"][:, i], linewidth=0.9, label=f"M{i + 1}")
+    axes[6].axhline(MASS * GRAVITY / 4.0, color="black", linewidth=0.6, alpha=0.5, label="hover")
+    axes[6].set_ylabel("thrust [N]")
+    axes[6].set_xlabel("time [s]")
 
     for ax in axes:
         ax.grid(True, alpha=0.3)
@@ -313,6 +334,99 @@ def plot(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
     fig.savefig(path, dpi=150)
     plt.close(fig)
     return path
+
+
+# ---------------------------------------------------------------------------
+# Interactive HTML versions of the plots above (plotly). Panels share the time
+# axis, so zooming one zooms all; legend entries toggle a series in every panel.
+# ---------------------------------------------------------------------------
+_SERIES_STYLE = {
+    "setpoint": dict(color="#1f77b4", dash="dash"),
+    "true": dict(color="#ff7f0e", dash="solid"),
+    "estimate": dict(color="#2ca02c", dash="dot"),
+}
+_MOTOR_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
+
+
+def _write_html(fig, out_dir: Path, name: str) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{name}.html"
+    # Embeds plotly.js (~4.5 MB) so the file also opens offline
+    fig.write_html(path, include_plotlyjs=True)
+    return path
+
+
+def plot_html(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
+    """Interactive version of plot(): altitude, roll, pitch, yaw and motor thrusts."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    t, sp = log["time"], log["setpoint"]
+    labels = ["altitude [m]", "x position [m]", "y position [m]",
+              "roll [deg]", "pitch [deg]", "yaw [deg]", "thrust [N]"]
+    fig = make_subplots(rows=7, cols=1, shared_xaxes=True, vertical_spacing=0.02)
+
+    # (setpoint, true, estimate) per panel; x / y have no setpoint
+    panels = [
+        (sp[:, 0], log["position"][:, 2], log["position_est"][:, 2]),
+        (None, log["position"][:, 0], log["position_est"][:, 0]),
+        (None, log["position"][:, 1], log["position_est"][:, 1]),
+        *[
+            (np.rad2deg(sp[:, 1 + i]), np.rad2deg(log["euler"][:, i]), np.rad2deg(log["euler_est"][:, i]))
+            for i in range(3)
+        ],
+    ]
+    for row, values in enumerate(panels, start=1):
+        for (name, style), y in zip(_SERIES_STYLE.items(), values):
+            if y is None:
+                continue
+            fig.add_trace(go.Scatter(
+                x=t, y=y, name=name, legendgroup=name, showlegend=row == 1,
+                mode="lines", line=dict(width=1.5, **style),
+            ), row=row, col=1)
+
+    thrust_row = len(labels)
+    for i in range(4):
+        fig.add_trace(go.Scatter(
+            x=t, y=log["thrusts"][:, i], name=f"M{i + 1}", legendgroup="motors",
+            mode="lines", line=dict(width=1, color=_MOTOR_COLORS[i]),
+        ), row=thrust_row, col=1)
+    fig.add_hline(y=MASS * GRAVITY / 4.0, line=dict(color="black", width=0.8, dash="dot"),
+                  annotation_text="hover", annotation_position="bottom right", row=thrust_row, col=1)
+
+    for row, label in enumerate(labels, start=1):
+        fig.update_yaxes(title_text=label, row=row, col=1)
+    fig.update_xaxes(title_text="time [s]", row=thrust_row, col=1)
+    fig.update_layout(title="sim_interface.dll vs rigid body", height=1800,
+                      hovermode="x unified", template="plotly_white")
+    return _write_html(fig, out_dir, "closed_loop")
+
+
+def plot_acceleration_html(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
+    """Interactive version of plot_acceleration(): per-axis specific force and its magnitude."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    t, accel = log["time"], log["accel"]
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06)
+
+    for i, name in enumerate("xyz"):
+        fig.add_trace(go.Scatter(x=t, y=accel[:, i], name=f"a_{name}", mode="lines",
+                                 line=dict(width=1, color=_MOTOR_COLORS[i])), row=1, col=1)
+
+    fig.add_hrect(y0=GRAVITY - ACCEL_GATE, y1=GRAVITY + ACCEL_GATE, fillcolor="gray", opacity=0.2,
+                  line_width=0, annotation_text="ACCEL_GATE: update runs",
+                  annotation_position="top left", row=2, col=1)
+    fig.add_hline(y=GRAVITY, line=dict(color="black", width=0.8), row=2, col=1)
+    fig.add_trace(go.Scatter(x=t, y=np.linalg.norm(accel, axis=1), name="|a|", mode="lines",
+                             line=dict(width=1, color="#9467bd")), row=2, col=1)
+
+    fig.update_yaxes(title_text="acceleration [m/s²]", row=1, col=1)
+    fig.update_yaxes(title_text="magnitude [m/s²]", row=2, col=1)
+    fig.update_xaxes(title_text="time [s]", row=2, col=1)
+    fig.update_layout(title="Measured acceleration (IMU specific force, body frame)", height=750,
+                      hovermode="x unified", template="plotly_white")
+    return _write_html(fig, out_dir, "acceleration")
 
 
 def main() -> None:
@@ -328,6 +442,8 @@ def main() -> None:
     if not args.no_plot:
         print(f"\nsaved {plot(log)}")
         print(f"saved {plot_acceleration(log)}")
+        print(f"saved {plot_html(log)}")
+        print(f"saved {plot_acceleration_html(log)}")
 
 
 if __name__ == "__main__":

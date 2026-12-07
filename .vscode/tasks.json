@@ -1,0 +1,31 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            // Ctrl+Shift+B: configure, build and test sim_interface.dll (cmake --workflow --preset host)
+            "label": "Build sim_interface.dll",
+            "type": "process",
+            "command": "C:/msys64/ucrt64/bin/cmake.exe",
+            "args": ["--workflow", "--preset", "host"],
+            "options": {
+                "cwd": "${workspaceFolder}/control_system/sim_interface",
+                "env": {
+                    // gcc and ninja from MSYS2 UCRT64
+                    "PATH": "C:\\msys64\\ucrt64\\bin;${env:PATH}"
+                }
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/control_system/sim_interface/build/host"]
+            },
+            "presentation": {
+                "reveal": "always",
+                "clear": true
+            }
+        }
+    ]
+}

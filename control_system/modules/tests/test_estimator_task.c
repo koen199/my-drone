@@ -10,6 +10,7 @@ static ImuSample_t fake_imu[FAKE_MAX_SAMPLES];
 static int fake_imu_count = 0;
 static int fake_imu_next = 0;
 static vec3 fake_gps;
+static vec3 fake_gps_velocity;
 static int fake_gps_new = 0;
 static vec3 fake_mag;
 static int fake_mag_new = 0;
@@ -36,11 +37,12 @@ int sensors_read_imu(ImuSample_t *out, int max_samples)
     return n;
 }
 
-int sensors_read_gps(vec3 *position)
+int sensors_read_gps(vec3 *position, vec3 *velocity)
 {
     if(!fake_gps_new) return 0;
     fake_gps_new = 0;
     *position = fake_gps;
+    *velocity = fake_gps_velocity;
     return 1;
 }
 
@@ -78,9 +80,10 @@ static void push_imu(uint16_t timestamp, vec3 accel, vec3 gyro)
     fake_imu[fake_imu_count++] = s;
 }
 
-static void push_gps(vec3 position)
+static void push_gps(vec3 position, vec3 velocity)
 {
     fake_gps = position;
+    fake_gps_velocity = velocity;
     fake_gps_new = 1;
 }
 
@@ -153,24 +156,29 @@ void test_estimator_task_drains_more_samples_than_one_read(void)
 
 void test_estimator_task_gps_ignored_before_filter_started(void)
 {
-    push_gps((vec3){10, 0, 0});
+    push_gps((vec3){10, 0, 0}, (vec3){1, 0, 0});
     estimator_task_run();
     push_imu(0, LEVEL, NO_ROTATION);
     estimator_task_run();
 
     TEST_ASSERT_EQUAL_FLOAT(0.0f, estimator_task_state()->position.x);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, estimator_task_state()->speed.x);
 }
 
 void test_estimator_task_applies_gps(void)
 {
+    //Fresh filter: P has no position-velocity correlation, so each update only moves its own state
     push_imu(0, LEVEL, NO_ROTATION);
     estimator_task_run();
-    push_gps((vec3){10, 0, 0});
+    push_gps((vec3){10, 0, 0}, (vec3){1, 0, 0});
     estimator_task_run();
 
     const float k = (SIGMA_INIT_POS * SIGMA_INIT_POS)
                   / (SIGMA_INIT_POS * SIGMA_INIT_POS + SIGMA_GPS_POS_X * SIGMA_GPS_POS_X);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 10.0f * k, estimator_task_state()->position.x);
+    const float k_v = (SIGMA_INIT_VEL * SIGMA_INIT_VEL)
+                    / (SIGMA_INIT_VEL * SIGMA_INIT_VEL + SIGMA_GPS_VEL_XY * SIGMA_GPS_VEL_XY);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 1.0f * k_v, estimator_task_state()->speed.x);
 }
 
 void test_estimator_task_applies_mag(void)

@@ -1,6 +1,19 @@
 #include "sim_interface.h"
 #include "estimator_task.h"
 #include "control_task.h"
+#include "params.h"
+
+const char *sim_params_hash(void)
+{
+    return PARAMS_HASH;
+}
+
+void sim_get_sizes(int *imu_queue_size, int *state_size, int *covariance_dim)
+{
+    if(imu_queue_size) *imu_queue_size = SIM_IMU_QUEUE_SIZE;
+    if(state_size) *state_size = SIM_STATE_SIZE;
+    if(covariance_dim) *covariance_dim = ESKF_N;
+}
 
 int sim_init(void)
 {

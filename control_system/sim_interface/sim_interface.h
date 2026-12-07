@@ -14,6 +14,12 @@
 #define SIM_IMU_QUEUE_SIZE 256
 #define SIM_STATE_SIZE 16   //position[3], speed[3], orientation[4] (w, x, y, z), bias_gyro[3], bias_accel[3]
 
+//PARAMS_HASH of the params.toml values this DLL was compiled with
+SIM_API const char *sim_params_hash(void);
+
+//Buffer sizes the caller must use. Any pointer may be NULL.
+SIM_API void sim_get_sizes(int *imu_queue_size, int *state_size, int *covariance_dim);
+
 //Clears all queued sensor data and restarts the filter. Returns 0.
 SIM_API int sim_init(void);
 
@@ -27,7 +33,8 @@ SIM_API int sim_push_imu(uint32_t timestamp_us,
                          float gx, float gy, float gz);
 
 //Each replaces a reading that sim_step has not consumed yet
-SIM_API void sim_push_gps(float x, float y, float z);
+//GPS: position [m] and velocity [m/s] of one fix, world frame (ENU)
+SIM_API void sim_push_gps(float x, float y, float z, float vx, float vy, float vz);
 SIM_API void sim_push_mag(float x, float y, float z);
 SIM_API void sim_push_baro(float altitude);
 

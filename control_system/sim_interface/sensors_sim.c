@@ -6,6 +6,7 @@ static int imu_head = 0;
 static int imu_count = 0;
 
 static vec3 gps_position;
+static vec3 gps_velocity;
 static int gps_new = 0;
 static vec3 mag_field;
 static int mag_new = 0;
@@ -33,11 +34,12 @@ int sensors_read_imu(ImuSample_t *out, int max_samples)
     return n;
 }
 
-int sensors_read_gps(vec3 *position)
+int sensors_read_gps(vec3 *position, vec3 *velocity)
 {
     if(!gps_new) return 0;
     gps_new = 0;
     *position = gps_position;
+    *velocity = gps_velocity;
     return 1;
 }
 
@@ -73,9 +75,10 @@ int sim_push_imu(uint32_t timestamp_us,
     return 0;
 }
 
-void sim_push_gps(float x, float y, float z)
+void sim_push_gps(float x, float y, float z, float vx, float vy, float vz)
 {
     gps_position = (vec3){x, y, z};
+    gps_velocity = (vec3){vx, vy, vz};
     gps_new = 1;
 }
 

@@ -43,14 +43,15 @@ int sensors_read_imu(ImuSample_t *out, int max_samples)
     return n;
 }
 
-int sensors_read_gps(vec3 *position)
+int sensors_read_gps(vec3 *position, vec3 *velocity)
 {
     if(!gps_ready) return 0;
     gps_ready = 0;
 
-    float p[3];
-    if(gps_fetch_position(p) != 0) return 0;
+    float p[3], v[3];
+    if(gps_fetch(p, v) != 0) return 0;
     *position = (vec3){p[0], p[1], p[2]};
+    *velocity = (vec3){v[0], v[1], v[2]};
     return 1;
 }
 

@@ -6,6 +6,9 @@ flight computer per process: sim_init() resets it.
 
 Build it with (from control_system/sim_interface):
     cmake --workflow --preset host
+
+The DLL is compiled with the values in params.toml: loading refuses one built from
+different values, so a stale DLL never runs silently.
 """
 from __future__ import annotations
 
@@ -14,24 +17,29 @@ from pathlib import Path
 
 import numpy as np
 
+from simulator.params import load_params, params_hash
+
 DEFAULT_DLL_PATH = (
     Path(__file__).resolve().parent.parent
     / "control_system" / "sim_interface" / "build" / "host" / "sim_interface.dll"
 )
 
-# Must match sim_interface.h
-SIM_IMU_QUEUE_SIZE = 256
-SIM_STATE_SIZE = 16
-ESKF_N = 15
+_STATE_LAYOUT_SIZE = 16   # floats unpacked by state(), see sim_get_state() in sim_interface.c
 
 _f = ctypes.c_float
 _float_p = ctypes.POINTER(ctypes.c_float)
 
 
+class StaleDLLError(RuntimeError):
+    """The DLL was compiled from different params.toml values: rebuild it."""
+
+
 class ControlSystemDLL:
     """Thin wrapper over sim_interface.h. Vectors are numpy arrays in, out."""
 
-    def __init__(self, path: str | Path = DEFAULT_DLL_PATH) -> None:
+    def __init__(self, path: str | Path = DEFAULT_DLL_PATH, expected_params_hash: str | None = None) -> None:
+        """expected_params_hash: params_hash() of the values the DLL must be built with,
+        default the repo's params.toml."""
         path = Path(path)
         if not path.is_file():
             raise FileNotFoundError(
@@ -40,15 +48,39 @@ class ControlSystemDLL:
             )
         lib = ctypes.CDLL(str(path))
 
+        lib.sim_params_hash.restype = ctypes.c_char_p
+        lib.sim_params_hash.argtypes = []
+        built_with = lib.sim_params_hash().decode()
+        expected = expected_params_hash or params_hash(load_params())
+        if built_with != expected:
+            raise StaleDLLError(
+                f"{path.name} was built from other params.toml values (hash {built_with}, "
+                f"params.toml is {expected}): rebuild it with 'cmake --workflow --preset host' "
+                "in control_system/sim_interface"
+            )
+
+        _i_p = ctypes.POINTER(ctypes.c_int)
+        lib.sim_get_sizes.restype = None
+        lib.sim_get_sizes.argtypes = [_i_p, _i_p, _i_p]
+        sizes = [ctypes.c_int() for _ in range(3)]
+        lib.sim_get_sizes(*(ctypes.byref(v) for v in sizes))
+        self.imu_queue_size, self.state_size, self.covariance_dim = (v.value for v in sizes)
+        if self.state_size != _STATE_LAYOUT_SIZE:
+            raise StaleDLLError(
+                f"sim_get_state() writes {self.state_size} floats, state() unpacks "
+                f"{_STATE_LAYOUT_SIZE}: update state() to the new layout in sim_interface.c"
+            )
+
         lib.sim_init.restype = ctypes.c_int
         lib.sim_init.argtypes = []
         lib.sim_step.restype = ctypes.c_int
         lib.sim_step.argtypes = []
         lib.sim_push_imu.restype = ctypes.c_int
         lib.sim_push_imu.argtypes = [ctypes.c_uint32, _f, _f, _f, _f, _f, _f]
-        for name in ("sim_push_gps", "sim_push_mag"):
-            getattr(lib, name).restype = None
-            getattr(lib, name).argtypes = [_f, _f, _f]
+        lib.sim_push_gps.restype = None
+        lib.sim_push_gps.argtypes = [_f, _f, _f, _f, _f, _f]
+        lib.sim_push_mag.restype = None
+        lib.sim_push_mag.argtypes = [_f, _f, _f]
         lib.sim_push_baro.restype = None
         lib.sim_push_baro.argtypes = [_f]
         lib.sim_get_state.restype = None
@@ -63,8 +95,8 @@ class ControlSystemDLL:
         lib.sim_get_motor_thrusts.argtypes = [_float_p]
 
         self._lib = lib
-        self._state_buf = (ctypes.c_float * SIM_STATE_SIZE)()
-        self._cov_buf = (ctypes.c_float * (ESKF_N * ESKF_N))()
+        self._state_buf = (ctypes.c_float * self.state_size)()
+        self._cov_buf = (ctypes.c_float * (self.covariance_dim ** 2))()
         self._thrust_buf = (ctypes.c_float * 4)()
 
     def init(self) -> None:
@@ -80,10 +112,11 @@ class ControlSystemDLL:
     def push_imu(self, timestamp_us: int, accel: np.ndarray, gyro: np.ndarray) -> None:
         """accel [m/s^2] specific force, gyro [rad/s], both body frame."""
         if self._lib.sim_push_imu(timestamp_us & 0xFFFFFFFF, *map(float, accel), *map(float, gyro)) != 0:
-            raise RuntimeError(f"IMU queue full ({SIM_IMU_QUEUE_SIZE} samples): call step() more often")
+            raise RuntimeError(f"IMU queue full ({self.imu_queue_size} samples): call step() more often")
 
-    def push_gps(self, position: np.ndarray) -> None:
-        self._lib.sim_push_gps(*map(float, position))
+    def push_gps(self, position: np.ndarray, velocity: np.ndarray) -> None:
+        """One GPS fix, world frame (ENU): position [m], velocity [m/s]."""
+        self._lib.sim_push_gps(*map(float, position), *map(float, velocity))
 
     def push_mag(self, field: np.ndarray) -> None:
         self._lib.sim_push_mag(*map(float, field))
@@ -117,4 +150,4 @@ class ControlSystemDLL:
     def covariance(self) -> np.ndarray:
         """(15, 15) error-state covariance."""
         n = self._lib.sim_get_covariance(self._cov_buf)
-        return np.array(self._cov_buf[:n], dtype=float).reshape(ESKF_N, ESKF_N)
+        return np.array(self._cov_buf[:n], dtype=float).reshape(self.covariance_dim, self.covariance_dim)

@@ -316,6 +316,27 @@ int eskf_update_gps(EskState_t *state, mat *P, vec3 measured_position)
     return eskf_update(state, P, residual, &H, &R);
 }
 
+int eskf_update_gps_velocity(EskState_t *state, mat *P, vec3 measured_velocity)
+{
+    const vec3 r = vec3_subtract(measured_velocity, state->speed);
+    const float residual[3] = {r.x, r.y, r.z};
+
+    MAT_DECLARE(R, 3, 3);
+    mat_initialize_zeros(&R);
+    MAT_AT(&R, 0, 0) = SIGMA_GPS_VEL_XY * SIGMA_GPS_VEL_XY;
+    MAT_AT(&R, 1, 1) = SIGMA_GPS_VEL_XY * SIGMA_GPS_VEL_XY;
+    MAT_AT(&R, 2, 2) = SIGMA_GPS_VEL_Z * SIGMA_GPS_VEL_Z;
+
+    //H = [0 I 0 0 0]: the tilt is corrected through the velocity-tilt covariance P built by F
+    MAT_DECLARE(H, 3, ESKF_N);
+    MAT_DECLARE(I3, 3, 3);
+    mat_initialize_zeros(&H);
+    mat_initialize_identity(&I3);
+    if(mat_set_block(&H, 0, IDX_V, &I3) != 0) return -1;
+
+    return eskf_update(state, P, residual, &H, &R);
+}
+
 int eskf_update_baro(EskState_t *state, mat *P, float altitude)
 {
     const float residual[1] = {altitude - state->position.z};

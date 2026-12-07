@@ -508,6 +508,43 @@ void test_update_gps_uses_gps_noise(void)
     TEST_ASSERT_EQUAL_FLOAT(0.0f, state.speed.x);
 }
 
+/* ---------- eskf_update_gps_velocity ---------- */
+
+void test_update_gps_velocity_uses_gps_velocity_noise(void)
+{
+    //K_xy = 4 / (4 + 0.1^2),  K_z = 4 / (4 + 0.2^2)
+    eskf_init(&state, &P);
+    set_P_diagonal(4.0f);
+
+    TEST_ASSERT_EQUAL_INT(0, eskf_update_gps_velocity(&state, &P, (vec3){1, 2, -1}));
+
+    TEST_ASSERT_FLOAT_WITHIN(1e-5f, 4.0f / 4.01f * 1.0f,  state.speed.x);
+    TEST_ASSERT_FLOAT_WITHIN(1e-5f, 4.0f / 4.01f * 2.0f,  state.speed.y);
+    TEST_ASSERT_FLOAT_WITHIN(1e-5f, -4.0f / 4.04f,        state.speed.z);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, state.position.x);
+}
+
+void test_gps_velocity_corrects_tilt(void)
+{
+    //Board level and hovering, estimate rolled: the wrong tilt makes the predicted velocity drift
+    //by g * dtheta * t, and the velocity-tilt covariance from F maps the GPS residual back onto the tilt
+    eskf_init(&state, &P);
+    state.orientation = quat_from_axis_angle((vec3){0.05f, 0.0f, 0.0f});
+    const float tilt_before = rotation_angle(state.orientation);
+    const vec3 accel = {0.0f, 0.0f, GRAVITY_MAGNITUDE};
+
+    for(int k = 0; k < 200; k++){
+        TEST_ASSERT_EQUAL_INT(0, eskf_predict(&state, &P, accel, (vec3){0, 0, 0}, 0.01f));
+    }
+    TEST_ASSERT_TRUE(fabsf(state.speed.y) > 0.5f);
+
+    TEST_ASSERT_EQUAL_INT(0, eskf_update_gps_velocity(&state, &P, (vec3){0, 0, 0}));
+
+    const float tilt_after = rotation_angle(state.orientation);
+    TEST_ASSERT_TRUE(tilt_after < 0.5f * tilt_before);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.0f, state.orientation.u.z);
+}
+
 /* ---------- eskf_update_baro ---------- */
 
 void test_baro_only_moves_height(void)
@@ -563,6 +600,8 @@ int main(void)
     RUN_TEST(test_predict_F_uses_orientation_before_the_step);
     RUN_TEST(test_predict_wrong_P_size);
     RUN_TEST(test_update_gps_uses_gps_noise);
+    RUN_TEST(test_update_gps_velocity_uses_gps_velocity_noise);
+    RUN_TEST(test_gps_velocity_corrects_tilt);
     RUN_TEST(test_eskf_init_identity_orientation_and_diagonal_P);
     RUN_TEST(test_inject_zero_error_changes_nothing);
     RUN_TEST(test_inject_adds_vector_parts);
