@@ -311,6 +311,19 @@ def plot(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
         ax.plot(t, log["position_est"][:, i], ":", color="tab:green", label="estimate")
         ax.set_ylabel(f"{name} position [m]")
 
+    # Linear speed on a secondary (right) axis of each position panel
+    for ax, axis_idx, name in zip(axes[:3], (2, 0, 1), ("v_z", "v_x", "v_y")):
+        ax_v = ax.twinx()
+        ax_v.plot(t, log["velocity"][:, axis_idx], color="tab:red", linewidth=0.8,
+                  alpha=0.8, label=f"{name} true")
+        ax_v.plot(t, log["velocity_est"][:, axis_idx], ":", color="tab:purple", linewidth=0.8,
+                  alpha=0.8, label=f"{name} estimate")
+        ax_v.set_ylabel(f"{name} [m/s]")
+        # One legend per panel covering both axes
+        h1, l1 = ax.get_legend_handles_labels()
+        h2, l2 = ax_v.get_legend_handles_labels()
+        ax.legend(h1 + h2, l1 + l2, loc="upper right", fontsize=8, ncol=2)
+
     for i, name in enumerate(("roll", "pitch", "yaw")):
         ax = axes[3 + i]
         ax.plot(t, np.rad2deg(sp[:, 1 + i]), "--", label="setpoint")
@@ -326,6 +339,7 @@ def plot(log: dict[str, np.ndarray], out_dir: Path = OUTPUT_DIR) -> Path:
 
     for ax in axes:
         ax.grid(True, alpha=0.3)
+    for ax in axes[3:]:
         ax.legend(loc="upper right", fontsize=8, ncol=2)
     fig.tight_layout()
 

@@ -87,7 +87,7 @@ sigma_baro = 0.5                        # [m]
 
 # Far above the sensor noise (~0.04): the board is never truly static
 sigma_accel_corr = 0.5                  # [m/s^2]
-# Skip the accel update when | |z - b_a| - g | exceeds this: the drone is accelerating
+# Accel update: only while disarmed (estimator_task_arm). Skipped when | |z - b_a| - g | exceeds this.
 accel_gate = 0.2                        # [m/s^2]
 accel_update_every_n_samples = 20       # 80 Hz at 1.6 kHz
 

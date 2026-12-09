@@ -48,6 +48,7 @@ SIM_API int sim_get_covariance(float *out);
 SIM_API void sim_set_setpoint(float altitude, float roll, float pitch, float yaw);
 
 //0 = disarmed (all thrusts 0), else armed. sim_init disarms.
+//Armed also stops the estimator's accelerometer update: see estimator_task_arm.
 SIM_API void sim_arm(int armed);
 
 //out: 4 floats, motor 1..4 [N]

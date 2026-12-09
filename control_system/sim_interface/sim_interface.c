@@ -36,6 +36,7 @@ void sim_set_setpoint(float altitude, float roll, float pitch, float yaw)
 void sim_arm(int armed)
 {
     control_task_arm(armed);
+    estimator_task_arm(armed);
 }
 
 void sim_get_motor_thrusts(float *out)

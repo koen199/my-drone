@@ -213,6 +213,37 @@ void test_estimator_task_applies_baro(void)
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 5.0f * k, estimator_task_state()->position.z);
 }
 
+//A 2 degree tilt seen by the accelerometer, |a| = g so the gate passes. No gyro rate, so only
+//the accelerometer update can rotate the estimate.
+static float orientation_after_tilted_accel_readings(void)
+{
+    const float tilt = 2.0f * PI / 180.0f;
+    const vec3 tilted = {GRAVITY_MAGNITUDE * sinf(tilt), 0.0f, GRAVITY_MAGNITUDE * cosf(tilt)};
+    for(int i = 0; i <= ACCEL_UPDATE_EVERY_N_SAMPLES; i++){
+        push_imu((uint16_t)(i * IMU_PERIOD_US), tilted, NO_ROTATION);
+    }
+    estimator_task_run();
+    return rotation_angle(estimator_task_state()->orientation);
+}
+
+void test_estimator_task_accel_update_runs_while_disarmed(void)
+{
+    TEST_ASSERT_TRUE(orientation_after_tilted_accel_readings() > 1e-4f);
+}
+
+void test_estimator_task_accel_update_skipped_while_armed(void)
+{
+    estimator_task_arm(1);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, orientation_after_tilted_accel_readings());
+}
+
+void test_estimator_task_disarm_restores_accel_update(void)
+{
+    estimator_task_arm(1);
+    estimator_task_arm(0);
+    TEST_ASSERT_TRUE(orientation_after_tilted_accel_readings() > 1e-4f);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -226,5 +257,8 @@ int main(void)
     RUN_TEST(test_estimator_task_drains_more_samples_than_one_read);
     RUN_TEST(test_estimator_task_gps_ignored_before_filter_started);
     RUN_TEST(test_estimator_task_applies_gps);
+    RUN_TEST(test_estimator_task_accel_update_runs_while_disarmed);
+    RUN_TEST(test_estimator_task_accel_update_skipped_while_armed);
+    RUN_TEST(test_estimator_task_disarm_restores_accel_update);
     return UNITY_END();
 }
