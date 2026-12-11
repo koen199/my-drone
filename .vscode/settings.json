@@ -3,5 +3,12 @@
         "tests"
     ],
     "python.testing.unittestEnabled": false,
-    "python.testing.pytestEnabled": true
+    "python.testing.pytestEnabled": true,
+    // The ST clangd extension only finds its bundled clangd in an STM32 Cube project; point it there explicitly.
+    "stm32cube-ide-clangd.path": "C:/Users/koen_/AppData/Local/stm32cube/bundles/st-arm-clangd/21.1.0+st.2/bin/starm-clangd.exe",
+    "stm32cube-ide-clangd.arguments": [
+        "--query-driver=C:\\msys64\\ucrt64\\bin\\*.exe,C:/msys64/ucrt64/bin/*.exe,C:\\Program Files (x86)\\Arm\\**\\arm-none-eabi-gcc.exe,C:/Program Files (x86)/Arm/**/arm-none-eabi-gcc.exe",
+        "--background-index"
+    ],
+    "cmake.sourceDirectory": "C:/Users/koen_/repositories/drone_control_system/control_system/stm32"
 }

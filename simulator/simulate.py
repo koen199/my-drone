@@ -14,6 +14,8 @@ compiled from. To test the controller against a plant it was not tuned for, set
 
 Usage:
     python -m simulator.simulate [--dll PATH] [--duration S] [--no-noise] [--no-plot]
+                                 [--no-gps-update] [--no-mag-update] [--no-baro-update]
+                                 [--no-flight-accel-update]
 """
 from __future__ import annotations
 
@@ -55,6 +57,7 @@ ARM_L1 = _PLANT["arm_l1"]                   # |y| of each motor, roll arm
 ARM_L2 = _PLANT["arm_l2"]                   # |x| of each motor, pitch arm
 DRAG_THRUST_RATIO = _PLANT["drag_thrust_ratio"]
 FT_MAX = _PLANT["ft_max"]
+ROTOR_DRAG = _SIM["aero"]["rotor_drag"]
 
 # Motors 1..4 relative to the CoG (simulations/control_system/geometry.py,
 # matches mixer.c), and spin about +z_b: +1 CCW, -1 CW.
@@ -93,6 +96,16 @@ class SensorNoise:
             sigma_accel=0.0, sigma_gyro=0.0, gyro_bias=np.zeros(3), accel_bias=np.zeros(3),
             sigma_gps=0.0, sigma_gps_vel=0.0, sigma_baro=0.0, sigma_mag=0.0,
         )
+
+
+@dataclass
+class Updates:
+    """Which ESKF measurement updates run. A disabled sensor is never pushed."""
+
+    gps: bool = True
+    mag: bool = True
+    baro: bool = True
+    flight_accel: bool = True
 
 
 def setpoint(t: float) -> tuple[float, float, float, float]:
@@ -137,6 +150,12 @@ def motor_loads(thrusts: np.ndarray) -> tuple[list[Force], list[Torque]]:
     return forces, [Torque(Vector([0.0, 0.0, reaction], CoordinateSystem.BODY))]
 
 
+def rotor_drag(drone: RigidBody) -> Force:
+    v_b = drone.rotation_matrix.T @ drone.velocity
+    return Force(_BODY_ORIGIN, Vector([-MASS * ROTOR_DRAG * v_b[0], -MASS * ROTOR_DRAG * v_b[1], 0.0],
+                                      CoordinateSystem.BODY))
+
+
 def ground_reaction(drone: RigidBody, thrusts: np.ndarray) -> list[Force]:
     """Normal force keeping a grounded drone from sinking below z = 0."""
     if drone.position[2] > 0.0 or drone.velocity[2] > 0.0:
@@ -162,12 +181,15 @@ def simulate(
     dll_path: str | Path = DEFAULT_DLL_PATH,
     noise: SensorNoise | None = None,
     seed: int = 0,
+    updates: Updates | None = None,
 ) -> dict[str, np.ndarray]:
     """Fly the setpoint profile and return the log, one row per controller step."""
     noise = noise or SensorNoise()
+    updates = updates or Updates()
     rng = np.random.default_rng(seed)
     fc = ControlSystemDLL(dll_path, expected_params_hash=params_hash(PARAMS))
     fc.init()
+    fc.enable_flight_accel_update(updates.flight_accel)
 
     drone = RigidBody(inertia_body=INERTIA, mass=MASS, cog_position=_BODY_ORIGIN)
     solver = RK4()
@@ -214,7 +236,7 @@ def simulate(
 
         # Loads are held constant over the step, so sample the IMU with them applied
         forces, torques = motor_loads(thrusts)
-        drone.apply_forces(forces + [gravity] + ground_reaction(drone, thrusts))
+        drone.apply_forces(forces + [gravity, rotor_drag(drone)] + ground_reaction(drone, thrusts))
         drone.apply_torques(torques)
 
         R_nb = drone.rotation_matrix
@@ -225,11 +247,18 @@ def simulate(
         fc.push_imu(k * IMU_PERIOD_US, accel, gyro)
 
         if k % MAG_BARO_EVERY == 0:
-            fc.push_mag(R_nb.T @ (MAG_FIELD_N / np.linalg.norm(MAG_FIELD_N)) + white(noise.sigma_mag))
-            fc.push_baro(drone.position[2] + white(noise.sigma_baro, 1)[0])
+            mag = R_nb.T @ (MAG_FIELD_N / np.linalg.norm(MAG_FIELD_N)) + white(noise.sigma_mag)
+            baro = drone.position[2] + white(noise.sigma_baro, 1)[0]
+            if updates.mag:
+                fc.push_mag(mag)
+            if updates.baro:
+                fc.push_baro(baro)
         if k % GPS_EVERY == 0:
-            fc.push_gps(drone.position + white(noise.sigma_gps),
-                        drone.velocity + white(noise.sigma_gps_vel))
+            # Drawn even when not pushed: keeps the noise of the other sensors identical
+            gps_pos = drone.position + white(noise.sigma_gps)
+            gps_vel = drone.velocity + white(noise.sigma_gps_vel)
+            if updates.gps:
+                fc.push_gps(gps_pos, gps_vel)
 
         solver.step(DT)
         clamp_to_ground(drone)
@@ -449,9 +478,19 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--no-noise", action="store_true", help="ideal sensors")
     parser.add_argument("--no-plot", action="store_true")
+    parser.add_argument("--no-gps-update", action="store_true", help="never push GPS fixes")
+    parser.add_argument("--no-mag-update", action="store_true", help="never push magnetometer readings")
+    parser.add_argument("--no-baro-update", action="store_true", help="never push barometer readings")
+    parser.add_argument("--no-flight-accel-update", action="store_true",
+                        help="no accelerometer update")
     args = parser.parse_args()
 
-    log = simulate(args.duration, args.dll, SensorNoise.ideal() if args.no_noise else None)
+    updates = Updates(gps=not args.no_gps_update, mag=not args.no_mag_update,
+                      baro=not args.no_baro_update, flight_accel=not args.no_flight_accel_update)
+    disabled = [name for name, on in vars(updates).items() if not on]
+    if disabled:
+        print(f"updates disabled: {', '.join(disabled)}")
+    log = simulate(args.duration, args.dll, SensorNoise.ideal() if args.no_noise else None, updates=updates)
     print_summary(log)
     if not args.no_plot:
         print(f"\nsaved {plot(log)}")

@@ -4,7 +4,7 @@
 #define PARAMS_H
 
 //vec3 values need vec3.h where they are used
-#define PARAMS_HASH "bb3ef5f935ba7a9c"
+#define PARAMS_HASH "8cd2e3bf83acae8e"
 
 //[physics]
 #define GRAVITY_MAGNITUDE 9.81f
@@ -60,7 +60,7 @@
 #define SIGMA_GPS_VEL_XY 0.1f
 #define SIGMA_GPS_VEL_Z 0.2f
 #define SIGMA_BARO 0.5f
-#define SIGMA_ACCEL_CORR 0.5f
+#define SIGMA_ACCEL_CORR_FLIGHT 3.0f
 #define ACCEL_GATE 0.2f
 #define ACCEL_UPDATE_EVERY_N_SAMPLES 20
 #define SIGMA_MAG 0.05f

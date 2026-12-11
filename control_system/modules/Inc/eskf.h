@@ -47,7 +47,7 @@ int eskf_update(EskState_t *state, mat *P, const float *y, const mat *H, const m
 void eskf_inject_error_state(EskState_t *state, const float *dx);
 
 //Returns 1 when skipped by ACCEL_GATE. Cannot observe yaw.
-int eskf_update_accelerometer(EskState_t *state, mat *P, vec3 accel_measured);
+int eskf_update_accelerometer(EskState_t *state, mat *P, vec3 accel_measured, float sigma);
 
 int eskf_update_gps(EskState_t *state, mat *P, vec3 measured_position);
 

@@ -237,6 +237,8 @@ void test_update_wrong_sizes(void)
 
 /* ---------- eskf_update_accelerometer ---------- */
 
+#define TEST_SIGMA_ACCEL 0.5f
+
 static float rotation_angle(quat q)
 {
     return 2.0f * atan2f(vec3_length(q.u), q.w);
@@ -247,7 +249,7 @@ void test_accel_level_at_rest_changes_nothing(void)
     eskf_init(&state, &P);
     const vec3 accel = {0.0f, 0.0f, GRAVITY_MAGNITUDE};
 
-    TEST_ASSERT_EQUAL_INT(0, eskf_update_accelerometer(&state, &P, accel));
+    TEST_ASSERT_EQUAL_INT(0, eskf_update_accelerometer(&state, &P, accel, TEST_SIGMA_ACCEL));
 
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 1.0f, state.orientation.w);
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.0f, vec3_length(state.orientation.u));
@@ -265,7 +267,7 @@ void test_accel_corrects_tilt(void)
     const float tilt_before = rotation_angle(state.orientation);
     const vec3 accel = {0.0f, 0.0f, GRAVITY_MAGNITUDE};
 
-    TEST_ASSERT_EQUAL_INT(0, eskf_update_accelerometer(&state, &P, accel));
+    TEST_ASSERT_EQUAL_INT(0, eskf_update_accelerometer(&state, &P, accel, TEST_SIGMA_ACCEL));
 
     const float tilt_after = rotation_angle(state.orientation);
     TEST_ASSERT_TRUE(tilt_after < 0.8f * tilt_before);
@@ -280,7 +282,7 @@ void test_accel_cannot_see_yaw(void)
     const quat before = state.orientation;
     const vec3 accel = {0.0f, 0.0f, GRAVITY_MAGNITUDE};
 
-    TEST_ASSERT_EQUAL_INT(0, eskf_update_accelerometer(&state, &P, accel));
+    TEST_ASSERT_EQUAL_INT(0, eskf_update_accelerometer(&state, &P, accel, TEST_SIGMA_ACCEL));
 
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, before.w,   state.orientation.w);
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, before.u.z, state.orientation.u.z);
@@ -297,7 +299,7 @@ void test_accel_gated_when_accelerating(void)
     memcpy(P_before, P_data, sizeof(P_before));
     const vec3 accel = {0.0f, 0.0f, 12.0f};
 
-    TEST_ASSERT_EQUAL_INT(1, eskf_update_accelerometer(&state, &P, accel));
+    TEST_ASSERT_EQUAL_INT(1, eskf_update_accelerometer(&state, &P, accel, TEST_SIGMA_ACCEL));
 
     assert_state_equal(&before, &state);
     TEST_ASSERT_EQUAL_MEMORY(P_before, P_data, sizeof(P_before));
@@ -323,7 +325,7 @@ void test_mag_corrects_yaw(void)
     //Accel updates first: without a certain roll/pitch the filter blames pitch, not yaw
     eskf_init(&state, &P);
     for(int k = 0; k < 10; k++){
-        eskf_update_accelerometer(&state, &P, (vec3){0.0f, 0.0f, GRAVITY_MAGNITUDE});
+        eskf_update_accelerometer(&state, &P, (vec3){0.0f, 0.0f, GRAVITY_MAGNITUDE}, TEST_SIGMA_ACCEL);
     }
     const float true_yaw = 0.3f;
     const vec3 mag = quat_rotate_vector(MAG_FIELD_N, quat_from_axis_angle((vec3){0, 0, -true_yaw}));

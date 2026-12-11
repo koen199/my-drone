@@ -13,7 +13,7 @@ static mat P = {.rows = ESKF_N, .cols = ESKF_N, .data = P_data};
 static uint16_t prev_timestamp = 0;
 static uint8_t filter_started = 0;   //a flag, because 0 is a valid timestamp
 static uint16_t samples_since_accel_update = 0;
-static uint8_t armed = 0;   //accel update only while disarmed, see estimator_task_arm
+static uint8_t flight_accel_update = 1;
 static uint32_t time_us = 0;
 static vec3 angular_rate;
 
@@ -34,9 +34,9 @@ static void process_imu_sample(const ImuSample_t *p_imu_sample)
     eskf_predict(&state, &P, p_imu_sample->accel, p_imu_sample->gyro, dt);
     angular_rate = vec3_subtract(p_imu_sample->gyro, state.bias_gyro);
 
-    if(!armed && ++samples_since_accel_update >= ACCEL_UPDATE_EVERY_N_SAMPLES){
+    if(flight_accel_update && ++samples_since_accel_update >= ACCEL_UPDATE_EVERY_N_SAMPLES){
         samples_since_accel_update = 0;
-        eskf_update_accelerometer(&state, &P, p_imu_sample->accel);
+        eskf_update_accelerometer(&state, &P, p_imu_sample->accel, SIGMA_ACCEL_CORR_FLIGHT);
     }
 }
 
@@ -44,16 +44,15 @@ int estimator_task_init(void)
 {
     filter_started = 0;
     samples_since_accel_update = 0;
-    armed = 0;
+    flight_accel_update = 1;
     time_us = 0;
     angular_rate = (vec3){0.0f, 0.0f, 0.0f};
     return sensors_init();
 }
 
-void estimator_task_arm(int arm)
+void estimator_task_enable_flight_accel_update(int enable)
 {
-    armed = arm ? 1 : 0;
-    samples_since_accel_update = 0;
+    flight_accel_update = enable ? 1 : 0;
 }
 
 int estimator_task_run(void)

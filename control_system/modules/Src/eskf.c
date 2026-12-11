@@ -261,7 +261,7 @@ int eskf_update(EskState_t *state, mat *P, const float *y, const mat *H, const m
     return 0;
 }
 
-int eskf_update_accelerometer(EskState_t *state, mat *P, vec3 accel_measured)
+int eskf_update_accelerometer(EskState_t *state, mat *P, vec3 accel_measured, float sigma)
 {
     const vec3 z_corr = vec3_subtract(accel_measured, state->bias_accelerometer);
 
@@ -279,7 +279,7 @@ int eskf_update_accelerometer(EskState_t *state, mat *P, vec3 accel_measured)
     MAT_DECLARE(R, 3, 3);
     mat_initialize_zeros(&R);
     for(int i = 0; i < 3; i++){
-        MAT_AT(&R, i, i) = SIGMA_ACCEL_CORR * SIGMA_ACCEL_CORR;
+        MAT_AT(&R, i, i) = sigma * sigma;
     }
 
     //H = [0 0 [a_pred]x 0 I]

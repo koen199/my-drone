@@ -103,8 +103,7 @@ int main(void)
   {
     Error_Handler();
   }
-  //Stays disarmed: there is no motor driver yet. Arming must call both control_task_arm
-  //and estimator_task_arm.
+  //Stays disarmed: there is no motor driver yet
   control_task_init();
   /* USER CODE END 2 */
 

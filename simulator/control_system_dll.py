@@ -91,6 +91,8 @@ class ControlSystemDLL:
         lib.sim_set_setpoint.argtypes = [_f, _f, _f, _f]
         lib.sim_arm.restype = None
         lib.sim_arm.argtypes = [ctypes.c_int]
+        lib.sim_enable_flight_accel_update.restype = None
+        lib.sim_enable_flight_accel_update.argtypes = [ctypes.c_int]
         lib.sim_get_motor_thrusts.restype = None
         lib.sim_get_motor_thrusts.argtypes = [_float_p]
 
@@ -129,6 +131,10 @@ class ControlSystemDLL:
 
     def arm(self, armed: bool = True) -> None:
         self._lib.sim_arm(1 if armed else 0)
+
+    def enable_flight_accel_update(self, enable: bool = True) -> None:
+        """Accelerometer update. Default on, also after init()."""
+        self._lib.sim_enable_flight_accel_update(1 if enable else 0)
 
     def motor_thrusts(self) -> np.ndarray:
         """(4,) thrust of motors 1..4 [N]."""

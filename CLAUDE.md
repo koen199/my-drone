@@ -1,0 +1,2 @@
+Code guidelines:
+- Make only comments where they add value. And keep it to a minimum. Do not add comments for each change I ask you to clarify that particular change. Just do it if its usefull for somebody else later. 

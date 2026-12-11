@@ -226,22 +226,22 @@ static float orientation_after_tilted_accel_readings(void)
     return rotation_angle(estimator_task_state()->orientation);
 }
 
-void test_estimator_task_accel_update_runs_while_disarmed(void)
+void test_estimator_task_accel_update_runs(void)
 {
-    TEST_ASSERT_TRUE(orientation_after_tilted_accel_readings() > 1e-4f);
+    TEST_ASSERT_TRUE(orientation_after_tilted_accel_readings() > 1e-5f);
 }
 
-void test_estimator_task_accel_update_skipped_while_armed(void)
+void test_estimator_task_flight_accel_update_can_be_disabled(void)
 {
-    estimator_task_arm(1);
+    estimator_task_enable_flight_accel_update(0);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, orientation_after_tilted_accel_readings());
 }
 
-void test_estimator_task_disarm_restores_accel_update(void)
+void test_estimator_task_init_enables_flight_accel_update(void)
 {
-    estimator_task_arm(1);
-    estimator_task_arm(0);
-    TEST_ASSERT_TRUE(orientation_after_tilted_accel_readings() > 1e-4f);
+    estimator_task_enable_flight_accel_update(0);
+    TEST_ASSERT_EQUAL_INT(0, estimator_task_init());
+    TEST_ASSERT_TRUE(orientation_after_tilted_accel_readings() > 1e-5f);
 }
 
 int main(void)
@@ -257,8 +257,8 @@ int main(void)
     RUN_TEST(test_estimator_task_drains_more_samples_than_one_read);
     RUN_TEST(test_estimator_task_gps_ignored_before_filter_started);
     RUN_TEST(test_estimator_task_applies_gps);
-    RUN_TEST(test_estimator_task_accel_update_runs_while_disarmed);
-    RUN_TEST(test_estimator_task_accel_update_skipped_while_armed);
-    RUN_TEST(test_estimator_task_disarm_restores_accel_update);
+    RUN_TEST(test_estimator_task_accel_update_runs);
+    RUN_TEST(test_estimator_task_flight_accel_update_can_be_disabled);
+    RUN_TEST(test_estimator_task_init_enables_flight_accel_update);
     return UNITY_END();
 }
