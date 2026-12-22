@@ -49,6 +49,15 @@ set_property(CACHE IMU_BUS PROPERTY STRINGS SPI I2C)
 string(TOLOWER "${IMU_BUS}" IMU_BUS_LOWER)
 message(STATUS "IMU bus: ${IMU_BUS}")
 
+# SPI1 is not in spi.ioc, so CubeMX leaves the HAL SPI driver out of its build and hal_conf
+if(IMU_BUS STREQUAL "SPI")
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+        Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi.c
+        Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi_ex.c
+    )
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE HAL_SPI_MODULE_ENABLED)
+endif()
+
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
