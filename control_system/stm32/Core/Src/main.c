@@ -27,6 +27,9 @@
 /* USER CODE BEGIN Includes */
 #include "estimator_task.h"
 #include "control_task.h"
+#include "icm42670p.h"
+#include <math.h>
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -36,6 +39,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define ATTITUDE_PRINT_PERIOD_MS 100U
 
 /* USER CODE END PD */
 
@@ -61,6 +65,18 @@ static void MPU_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+//Z-Y-X Euler angles of the estimated orientation, in degrees
+static void print_attitude(const EskState_t *s)
+{
+  const float w = s->orientation.w;
+  const float x = s->orientation.u.x;
+  const float y = s->orientation.u.y;
+  const float z = s->orientation.u.z;
+  const float rad_to_deg = 180.0f / 3.14159265f;
+  const float roll  = atan2f(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
+  const float pitch = asinf(fmaxf(-1.0f, fminf(1.0f, 2.0f * (w * y - z * x))));
+  printf("roll: %7.2f  pitch: %7.2f\r\n", roll * rad_to_deg, pitch * rad_to_deg);
+}
 
 /* USER CODE END 0 */
 
@@ -98,13 +114,7 @@ int main(void)
   MX_GPIO_Init();
   MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
-  //Needs GPIO (IMU interrupt pin, chip select) and SPI1, so after MX_GPIO_Init / MX_SPI1_Init
-  if (estimator_task_init() != 0)
-  {
-    Error_Handler();
-  }
-  //Stays disarmed: there is no motor driver yet
-  control_task_init();
+
   /* USER CODE END 2 */
 
   /* Initialize leds */
@@ -128,6 +138,31 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  //After the LED and COM1 init, so a failing IMU still shows up on the serial port
+  printf("\r\nDrone control system starting\r\n");
+  if (icm42670p_bus_init() != HAL_OK)
+  {
+    printf("IMU: bus init failed\r\n");
+    Error_Handler();
+  }
+  uint8_t who_am_i = 0;
+  if (icm42670p_read_who_am_i(&who_am_i) != HAL_OK)
+  {
+    printf("IMU: bus transfer failed\r\n");
+    Error_Handler();
+  }
+  //0x00 or 0xFF: nothing drives MISO (wiring, power or chip select)
+  printf("IMU WHO_AM_I: 0x%02X (expected 0x%02X)\r\n", who_am_i, ICM42670P_WHO_AM_I);
+  if (estimator_task_init() != 0)
+  {
+    printf("IMU init failed\r\n");
+    Error_Handler();
+  }
+  //Stays disarmed: there is no motor driver yet
+  control_task_init();
+  printf("IMU ok\r\n");
+
+  uint32_t last_print_ms = HAL_GetTick();
   while (1)
   {
     estimator_task_run();
@@ -135,6 +170,12 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    //UART output blocks, so keep it well below the loop rate
+    if (HAL_GetTick() - last_print_ms >= ATTITUDE_PRINT_PERIOD_MS)
+    {
+      last_print_ms += ATTITUDE_PRINT_PERIOD_MS;
+      print_attitude(estimator_task_state());
+    }
   }
   /* USER CODE END 3 */
 }
@@ -240,6 +281,7 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
+  BSP_LED_On(LED_RED);
   __disable_irq();
   while (1)
   {

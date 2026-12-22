@@ -5,10 +5,28 @@
 #include "main.h"
 #include "imu_types.h"
 #include "constants.h"
+#include "icm42670p_bus.h"
 
-#define SPI_TIMEOUT 100
+//Interrupt after ~40 ms of samples
+#define IMU_FIFO_WATERMARK_RECORD_COUNT (40000 / IMU_PERIOD_US)
 
-#define IMU_FIFO_WATERMARK_RECORD_COUNT 32
+//ODR from [timing] imu_period_us in params.toml
+#if   IMU_PERIOD_US == 625
+  #define IMU_ODR_BITS 0b0101   //1.6 kHz
+#elif IMU_PERIOD_US == 1250
+  #define IMU_ODR_BITS 0b0110   //800 Hz
+#elif IMU_PERIOD_US == 2500
+  #define IMU_ODR_BITS 0b0111   //400 Hz
+#elif IMU_PERIOD_US == 5000
+  #define IMU_ODR_BITS 0b1000   //200 Hz
+#else
+  #error "IMU_PERIOD_US must be 625, 1250, 2500 or 5000"
+#endif
+
+//The 16-bit FIFO timestamp wraps after 65.5 ms: a watermark batch must be shorter
+#if IMU_FIFO_WATERMARK_RECORD_COUNT * IMU_PERIOD_US >= 60000
+  #error "FIFO watermark spans too long for the 16-bit timestamp"
+#endif
 
 #define GYRO_FS_DPS 500
 #if   GYRO_FS_DPS == 2000
@@ -57,6 +75,9 @@
 #define REG_FIFO_DATA 0x3F
 #define REG_FIFO_COUNTH 0x3D
 #define REG_FIFO_COUNTL 0x3E
+#define REG_WHO_AM_I 0x75
+
+#define ICM42670P_WHO_AM_I 0x67
 
 #define FIFO_MAX_NBR_BYTES 2304
 #define FIFO_PACKET_BYTE_SIZE 16   //packet type 3
@@ -71,5 +92,6 @@ HAL_StatusTypeDef icm42670p_configure(void);
 //Call after icm42670p_configure: MREG1 writes need the internal clock running
 HAL_StatusTypeDef icm42670p_configure_fifo(void);
 HAL_StatusTypeDef icm42670p_read_fifo(ImuSamples_t *p_imu_samples);
+HAL_StatusTypeDef icm42670p_read_who_am_i(uint8_t *who_am_i);
 
 #endif

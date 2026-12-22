@@ -44,10 +44,16 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 include(../modules/modules.cmake)
 
+set(IMU_BUS "I2C" CACHE STRING "IMU bus: SPI or I2C")
+set_property(CACHE IMU_BUS PROPERTY STRINGS SPI I2C)
+string(TOLOWER "${IMU_BUS}" IMU_BUS_LOWER)
+message(STATUS "IMU bus: ${IMU_BUS}")
+
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Core/Src/icm42670p.c
+    Core/Src/icm42670p_${IMU_BUS_LOWER}.c
     Core/Src/sensors_icm.c       # sensors.h implementation: real IMU + GPS
     Core/Src/gps.c
     ${MODULES_SOURCES}

@@ -17,7 +17,7 @@ gravity_magnitude = 9.81                # [m/s^2]
 mag_field_n = [0.0, 0.407, -0.914]      # Earth field direction, ENU (Belgium: inclination ~66 deg, declination ignored)
 
 [timing]
-imu_period_us = 625                     # [us], 1.6 kHz IMU output data rate
+imu_period_us = 5000                    # [us], 200 Hz IMU output data rate (also sets the firmware ODR)
 
 # ---------------------------------------------------------------------------
 # Flight software: the controller's model of the airframe.
@@ -87,8 +87,8 @@ sigma_baro = 0.5                        # [m]
 
 sigma_accel_corr_flight = 3.0           # [m/s^2]
 # Accel update skipped when | |z - b_a| - g | exceeds this
-accel_gate = 0.2                        # [m/s^2]
-accel_update_every_n_samples = 20       # 80 Hz at 1.6 kHz
+accel_gate = 0.5                        # [m/s^2], must exceed the uncalibrated accel offset
+accel_update_every_n_samples = 2        # 100 Hz at 200 Hz
 
 sigma_mag = 0.05                        # of the normalized direction
 
@@ -104,9 +104,9 @@ sigma_init_bias_accel = 0.1             # [m/s^2]
 # ---------------------------------------------------------------------------
 [sim.timing]
 # Multiples of [timing] imu_period_us, which is also the physics step
-control_every = 4                       # 400 Hz
-mag_baro_every = 32                     # 50 Hz
-gps_every = 160                         # 10 Hz
+control_every = 1                       # 200 Hz
+mag_baro_every = 4                      # 50 Hz
+gps_every = 20                          # 10 Hz
 
 # The simulated (true) airframe. Every [vehicle] key not set here takes the [vehicle]
 # value; set one to test the controller against a plant it was not tuned for, e.g.

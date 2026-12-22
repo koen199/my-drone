@@ -4,14 +4,14 @@
 #define PARAMS_H
 
 //vec3 values need vec3.h where they are used
-#define PARAMS_HASH "8cd2e3bf83acae8e"
+#define PARAMS_HASH "fdb0b9939e5849e0"
 
 //[physics]
 #define GRAVITY_MAGNITUDE 9.81f
 #define MAG_FIELD_N ((vec3){0.0f, 0.407f, (-0.914f)})
 
 //[timing]
-#define IMU_PERIOD_US 625
+#define IMU_PERIOD_US 5000
 
 //[vehicle]
 #define DRONE_MASS 1.0f
@@ -61,8 +61,8 @@
 #define SIGMA_GPS_VEL_Z 0.2f
 #define SIGMA_BARO 0.5f
 #define SIGMA_ACCEL_CORR_FLIGHT 3.0f
-#define ACCEL_GATE 0.2f
-#define ACCEL_UPDATE_EVERY_N_SAMPLES 20
+#define ACCEL_GATE 0.5f
+#define ACCEL_UPDATE_EVERY_N_SAMPLES 2
 #define SIGMA_MAG 0.05f
 #define SIGMA_INIT_POS 10.0f
 #define SIGMA_INIT_VEL 1.0f

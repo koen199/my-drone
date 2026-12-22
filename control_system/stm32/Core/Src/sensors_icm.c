@@ -27,7 +27,9 @@ int sensors_init(void)
 
 int sensors_read_imu(ImuSample_t *out, int max_samples)
 {
-    if(batch_next >= batch.nbr_samples && imu_ready){
+    //INT1 is latched: a pin still high means unread data, even if the edge was missed
+    const int int_high = HAL_GPIO_ReadPin(IMU_INT_GPIO_Port, IMU_INT_Pin) == GPIO_PIN_SET;
+    if(batch_next >= batch.nbr_samples && (imu_ready || int_high)){
         imu_ready = 0;
         batch_next = 0;
         if(icm42670p_read_fifo(&batch) != HAL_OK){
@@ -55,11 +57,11 @@ int sensors_read_gps(vec3 *position, vec3 *velocity)
     return 1;
 }
 
-//TODO: real magnetometer (needs a separate chip). Dummy: a level board facing magnetic north.
+//TODO: real magnetometer (needs a separate chip). Until then yaw is gyro only.
 int sensors_read_mag(vec3 *field)
 {
-    *field = (vec3){0.0f, 0.407f, -0.914f};
-    return 1;
+    (void)field;
+    return 0;
 }
 
 //TODO: barometer chip and driver; subtract the start altitude so z shares the filter's origin

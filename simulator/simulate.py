@@ -20,6 +20,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -176,12 +178,40 @@ def clamp_to_ground(drone: RigidBody) -> None:
         drone.set_state(state)
 
 
+class Progress:
+    """Single-line progress report on stderr, redrawn at most every `interval` seconds."""
+
+    def __init__(self, n_steps: int, interval: float = 0.2):
+        self.n_steps = n_steps
+        self.interval = interval
+        self.start = time.perf_counter()
+        self.last = -np.inf
+
+    def update(self, k: int, t: float, altitude: float, force: bool = False) -> None:
+        now = time.perf_counter()
+        if not force and now - self.last < self.interval:
+            return
+        self.last = now
+        frac = (k + 1) / self.n_steps
+        elapsed = now - self.start
+        eta = elapsed * (1.0 - frac) / frac
+        bar = "#" * int(30 * frac)
+        sys.stderr.write(f"\r[{bar:<30}] {100 * frac:5.1f}%  t={t:6.2f}s  alt={altitude:6.2f}m  "
+                         f"wall {elapsed:5.1f}s  eta {eta:5.1f}s ")
+        sys.stderr.flush()
+
+    def close(self) -> None:
+        sys.stderr.write("\n")
+        sys.stderr.flush()
+
+
 def simulate(
     duration: float = 20.0,
     dll_path: str | Path = DEFAULT_DLL_PATH,
     noise: SensorNoise | None = None,
     seed: int = 0,
     updates: Updates | None = None,
+    progress: bool = True,
 ) -> dict[str, np.ndarray]:
     """Fly the setpoint profile and return the log, one row per controller step."""
     noise = noise or SensorNoise()
@@ -208,8 +238,13 @@ def simulate(
         "position_est", "velocity_est", "euler_est", "bias_gyro_est", "thrusts", "accel",
     )}
 
-    for k in range(int(round(duration / DT))):
+    n_steps = int(round(duration / DT))
+    bar = Progress(n_steps) if progress else None
+
+    for k in range(n_steps):
         t = k * DT
+        if bar:
+            bar.update(k, t, drone.position[2])
 
         # Controller: consumes every sample pushed up to the previous step
         if k % CONTROL_EVERY == 0:
@@ -263,7 +298,11 @@ def simulate(
         solver.step(DT)
         clamp_to_ground(drone)
 
-    result = {key: np.asarray(v) for key, v in log.items()}
+    if bar:
+        bar.update(n_steps - 1, duration, drone.position[2], force=True)
+        bar.close()
+
+    result ={key: np.asarray(v) for key, v in log.items()}
     result["gyro_bias"] = noise.gyro_bias
     return result
 
@@ -478,6 +517,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--no-noise", action="store_true", help="ideal sensors")
     parser.add_argument("--no-plot", action="store_true")
+    parser.add_argument("--no-progress", action="store_true", help="hide the progress bar")
     parser.add_argument("--no-gps-update", action="store_true", help="never push GPS fixes")
     parser.add_argument("--no-mag-update", action="store_true", help="never push magnetometer readings")
     parser.add_argument("--no-baro-update", action="store_true", help="never push barometer readings")
@@ -490,10 +530,12 @@ def main() -> None:
     disabled = [name for name, on in vars(updates).items() if not on]
     if disabled:
         print(f"updates disabled: {', '.join(disabled)}")
-    log = simulate(args.duration, args.dll, SensorNoise.ideal() if args.no_noise else None, updates=updates)
+    log = simulate(args.duration, args.dll, SensorNoise.ideal() if args.no_noise else None,
+                   updates=updates, progress=not args.no_progress)
     print_summary(log)
     if not args.no_plot:
-        print(f"\nsaved {plot(log)}")
+        print("\nwriting plots...", flush=True)
+        print(f"saved {plot(log)}")
         print(f"saved {plot_acceleration(log)}")
         print(f"saved {plot_html(log)}")
         print(f"saved {plot_acceleration_html(log)}")
