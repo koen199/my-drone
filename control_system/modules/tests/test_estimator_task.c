@@ -143,13 +143,19 @@ void test_estimator_task_time_and_angular_rate(void)
                              estimator_task_angular_rate().x);
 }
 
-void test_estimator_task_drains_more_samples_than_one_read(void)
+void test_estimator_task_spreads_backlog_over_calls(void)
 {
-    //39 integrated steps: the first sample only starts the filter
     for(int k = 0; k < 40; k++){
         push_imu((uint16_t)(k * 625), LEVEL, (vec3){0, 0, 1.0f});
     }
+
+    //16 samples per call. The first sample only starts the filter, so it adds no time.
     estimator_task_run();
+    TEST_ASSERT_EQUAL_UINT32(15 * 625, estimator_task_time_us());
+    estimator_task_run();
+    TEST_ASSERT_EQUAL_UINT32(31 * 625, estimator_task_time_us());
+    estimator_task_run();
+    TEST_ASSERT_EQUAL_UINT32(39 * 625, estimator_task_time_us());
 
     TEST_ASSERT_FLOAT_WITHIN(1e-5f, 39 * 625e-6f * 1.0f, rotation_angle(estimator_task_state()->orientation));
 }
@@ -254,7 +260,7 @@ int main(void)
     RUN_TEST(test_estimator_task_first_sample_only_starts_the_filter);
     RUN_TEST(test_estimator_task_timestamp_wrap);
     RUN_TEST(test_estimator_task_time_and_angular_rate);
-    RUN_TEST(test_estimator_task_drains_more_samples_than_one_read);
+    RUN_TEST(test_estimator_task_spreads_backlog_over_calls);
     RUN_TEST(test_estimator_task_gps_ignored_before_filter_started);
     RUN_TEST(test_estimator_task_applies_gps);
     RUN_TEST(test_estimator_task_accel_update_runs);

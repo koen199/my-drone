@@ -8,7 +8,7 @@
 
 int sensors_init(void);
 
-//Copies up to max_samples, oldest first. Returns the number written; call until it returns 0.
+//Copies up to max_samples, oldest first. Returns the number written, 0 if there are no new samples.
 int sensors_read_imu(ImuSample_t *out, int max_samples);
 
 //Return 1 and write the value if a new reading is available, else 0

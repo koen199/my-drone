@@ -11,6 +11,7 @@ set(MODULES_SOURCES
     ${MODULES_DIR}/Src/mat.c
     ${MODULES_DIR}/Src/eskf.c
     ${MODULES_DIR}/Src/estimator_task.c   # needs one sensors.h implementation at link time
+    ${MODULES_DIR}/Src/baro.c
     ${MODULES_DIR}/Src/pid.c
     ${MODULES_DIR}/Src/mixer.c
     ${MODULES_DIR}/Src/control.c

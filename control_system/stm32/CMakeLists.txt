@@ -63,7 +63,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Core/Src/icm42670p.c
     Core/Src/icm42670p_${IMU_BUS_LOWER}.c
-    Core/Src/sensors_icm.c       # sensors.h implementation: real IMU + GPS
+    Core/Src/sensors_icm.c       # sensors.h implementation: real IMU + baro + GPS
+    Core/Src/i2c_bus.c
+    Core/Src/dps310.c
     Core/Src/gps.c
     ${MODULES_SOURCES}
 )

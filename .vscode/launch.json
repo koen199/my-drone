@@ -10,6 +10,18 @@
             "request": "launch",
             "program": "simulate.py",
             "console": "integratedTerminal"
+        }, 
+        {
+            "name": "Debug STM32",
+            "type": "stlinkgdbtarget",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/control_system/stm32",
+            "deviceName": "STM32H743ZIT6",
+            "deviceCore": "Cortex-M7",
+            "runEntry": "main",
+            "imagesAndSymbols": [
+                { "imageFileName": "${workspaceFolder}/control_system/stm32/build/Debug/spi.elf" }
+            ]
         }
     ]
 }

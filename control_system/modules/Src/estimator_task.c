@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include "sensors.h"
 #include "eskf.h"
 #include "estimator_task.h"
@@ -16,6 +17,7 @@ static uint16_t samples_since_accel_update = 0;
 static uint8_t flight_accel_update = 1;
 static uint32_t time_us = 0;
 static vec3 angular_rate;
+static float baro_height;   //[m], latest barometer reading
 
 static void process_imu_sample(const ImuSample_t *p_imu_sample)
 {
@@ -58,11 +60,11 @@ void estimator_task_enable_flight_accel_update(int enable)
 int estimator_task_run(void)
 {
     static ImuSample_t samples[SAMPLES_PER_READ];   //512 bytes: too big for the stack
-    int n;
-    while((n = sensors_read_imu(samples, SAMPLES_PER_READ)) > 0){
-        for(int i = 0; i < n; i++){
-            process_imu_sample(&samples[i]);
-        }
+    //One read per call, so a backlog of samples cannot keep the control loop waiting
+    const int n = sensors_read_imu(samples, SAMPLES_PER_READ);
+    // printf("%d Samples received\r\n", n);
+    for(int i = 0; i < n; i++){
+        process_imu_sample(&samples[i]);
     }
 
     //Before the first IMU sample, eskf_init would overwrite these updates anyway
@@ -77,9 +79,8 @@ int estimator_task_run(void)
         eskf_update_mag(&state, &P, mag_field);
     }
 
-    float baro_altitude;
-    if(sensors_read_baro(&baro_altitude) && filter_started){
-        eskf_update_baro(&state, &P, baro_altitude);
+    if(sensors_read_baro(&baro_height) && filter_started){
+        eskf_update_baro(&state, &P, baro_height);
     }
     return 0;
 }
