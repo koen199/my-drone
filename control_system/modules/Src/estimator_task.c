@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include "imu_types.h"
 #include "sensors.h"
 #include "eskf.h"
 #include "estimator_task.h"
@@ -16,6 +17,7 @@ static uint8_t filter_started = 0;   //a flag, because 0 is a valid timestamp
 static uint16_t samples_since_accel_update = 0;
 static uint8_t flight_accel_update = 1;
 static uint32_t time_us = 0;
+static ImuSample_t last_processed_imu_sample;
 static vec3 angular_rate;
 static float baro_height;   //[m], latest barometer reading
 
@@ -66,6 +68,7 @@ int estimator_task_run(void)
     for(int i = 0; i < n; i++){
         process_imu_sample(&samples[i]);
     }
+    if(n > 0) last_processed_imu_sample = samples[n - 1];
 
     //Before the first IMU sample, eskf_init would overwrite these updates anyway
     vec3 gps_position, gps_velocity;
@@ -85,22 +88,27 @@ int estimator_task_run(void)
     return 0;
 }
 
-const EskState_t *estimator_task_state(void)
+const EskState_t *estimator_task_get_state(void)
 {
     return &state;
 }
 
-vec3 estimator_task_angular_rate(void)
+vec3 estimator_task_get_angular_rate(void)
 {
     return angular_rate;
 }
 
-uint32_t estimator_task_time_us(void)
+uint32_t estimator_task_get_time_us(void)
 {
     return time_us;
 }
 
-const mat *estimator_task_covariance(void)
+const mat *estimator_task_get_covariance(void)
 {
     return &P;
+}
+
+const ImuSample_t *estimator_task_get_last_imu_sample(void)
+{
+    return &last_processed_imu_sample;
 }

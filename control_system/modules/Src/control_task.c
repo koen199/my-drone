@@ -82,12 +82,12 @@ int control_task_run(const EskState_t *state, vec3 omega_m, uint32_t time_us)
     return 0;
 }
 
-const float *control_task_motor_thrusts(void)
+const float *control_task_get_motor_thrusts(void)
 {
     return thrust;
 }
 
-const float *control_task_motor_speeds(void)
+const float *control_task_get_motor_speeds(void)
 {
     return speed;
 }

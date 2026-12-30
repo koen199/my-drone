@@ -67,6 +67,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/i2c_bus.c
     Core/Src/dps310.c
     Core/Src/gps.c
+    Core/Src/serial.c
+    Core/Src/state_log.c
     ${MODULES_SOURCES}
 )
 

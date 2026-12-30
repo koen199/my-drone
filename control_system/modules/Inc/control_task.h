@@ -23,7 +23,7 @@ void control_task_arm(int armed);
 //Only computes new outputs when time_us has advanced. Returns 0, or -1 on an internal error.
 int control_task_run(const EskState_t *state, vec3 omega_m, uint32_t time_us);
 
-const float *control_task_motor_thrusts(void);   //[4] [N]
-const float *control_task_motor_speeds(void);    //[4] [rad/s]
+const float *control_task_get_motor_thrusts(void);   //[4] [N]
+const float *control_task_get_motor_speeds(void);    //[4] [rad/s]
 
 #endif

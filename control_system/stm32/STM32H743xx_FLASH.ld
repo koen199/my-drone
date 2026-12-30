@@ -230,6 +230,13 @@ SECTIONS
   PROVIDE( __bss_start = __tbss_start );
   PROVIDE( __bss_size = __bss_end - __bss_start );
 
+  /* Buffers for DMA1/DMA2, which cannot access DTCMRAM. Not zeroed at startup. */
+  .dma_buffer (NOLOAD) : ALIGN(4)
+  {
+    *(.dma_buffer)
+    . = ALIGN(4);
+  } >RAM
+
   /* User_heap_stack section, used to check that there is enough RAM left */
   ._user_heap_stack (NOLOAD) :
   {

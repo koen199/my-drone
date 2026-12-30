@@ -6,6 +6,7 @@
 #include "baro.h"
 #include "gps.h"
 #include "sensors.h"
+#include "sensors_icm.h"
 
 //Set from interrupts, cleared when the data is read
 static volatile uint8_t imu_ready = 0;
@@ -20,6 +21,7 @@ static int batch_next = 0;
 
 static float baro_ref_pressure;      //[Pa]
 static float baro_ref_temperature;   //[degC]
+static float baro_pressure;          //[Pa], latest reading
 static uint32_t baro_last_poll_ms = 0;
 
 //Averages the pressure at the start position, which becomes z = 0. Keep the drone still.
@@ -41,6 +43,7 @@ static int baro_calibrate(void)
             HAL_Delay(BARO_POLL_PERIOD_MS);
             continue;
         }
+        baro_pressure = sample.pressure;
         if(n >= BARO_SETTLE_SAMPLES){
             pressure_sum += sample.pressure;
             temperature_sum += sample.temperature;
@@ -139,6 +142,12 @@ int sensors_read_baro(float *altitude)
     Dps310Sample_t sample;
     int is_new;
     if(dps310_read(&sample, &is_new) != HAL_OK || !is_new) return 0;
+    baro_pressure = sample.pressure;
     *altitude = baro_altitude(sample.pressure, baro_ref_pressure, baro_ref_temperature);
     return 1;
+}
+
+float sensors_icm_get_pressure(void)
+{
+    return baro_pressure;
 }

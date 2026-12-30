@@ -24,7 +24,7 @@ int sim_init(void)
 int sim_step(void)
 {
     if(estimator_task_run() != 0) return -1;
-    return control_task_run(estimator_task_state(), estimator_task_angular_rate(), estimator_task_time_us());
+    return control_task_run(estimator_task_get_state(), estimator_task_get_angular_rate(), estimator_task_get_time_us());
 }
 
 void sim_set_setpoint(float altitude, float roll, float pitch, float yaw)
@@ -45,7 +45,7 @@ void sim_enable_flight_accel_update(int enable)
 
 void sim_get_motor_thrusts(float *out)
 {
-    const float *thrust = control_task_motor_thrusts();
+    const float *thrust = control_task_get_motor_thrusts();
     for(int i = 0; i < 4; i++){
         out[i] = thrust[i];
     }
@@ -53,7 +53,7 @@ void sim_get_motor_thrusts(float *out)
 
 void sim_get_state(float *out)
 {
-    const EskState_t *s = estimator_task_state();
+    const EskState_t *s = estimator_task_get_state();
     int i = 0;
     out[i++] = s->position.x;
     out[i++] = s->position.y;
@@ -75,7 +75,7 @@ void sim_get_state(float *out)
 
 int sim_get_covariance(float *out)
 {
-    const mat *P = estimator_task_covariance();
+    const mat *P = estimator_task_get_covariance();
     const int n = P->rows * P->cols;
     for(int i = 0; i < n; i++){
         out[i] = P->data[i];

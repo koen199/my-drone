@@ -16,6 +16,7 @@ set(MODULES_SOURCES
     ${MODULES_DIR}/Src/mixer.c
     ${MODULES_DIR}/Src/control.c
     ${MODULES_DIR}/Src/control_task.c
+    ${MODULES_DIR}/Src/packet.c
     ${MODULES_INCLUDE_DIR}/params.h       # generated from params.toml, see below
 )
 

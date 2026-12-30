@@ -24,3 +24,20 @@ Options for `simulator.simulate`: `--duration S`, `--no-noise`, `--no-plot`, `--
 To fly without a sensor, e.g. indoors without GPS: `--no-gps-update`, `--no-mag-update`, `--no-baro-update`.
 `--no-flight-accel-update` limits the accelerometer correction to the ground (disarmed).
 For example: `.\run_simulation.ps1 --duration 60 --no-gps-update --no-mag-update`.
+
+## Serial monitor
+
+The firmware sends binary packets over the ST-LINK USB port at 921600 baud, so a plain serial terminal shows garbage. Decode them with:
+
+```powershell
+uv run python tools/serial_monitor.py COM5 --csv log.csv
+```
+
+It prints the `printf` text and the attitude and height. `--csv` is optional and saves every log record (100 Hz).
+
+| Type | Channel | Payload |
+|---|---|---|
+| 1 | log | `LogRec` in `state_log.c` |
+| 2 | text | `printf` output |
+
+To add a channel: add a type to `serial.h`, call `serial_send` with a struct of at most 240 bytes, and decode the type in `monitor()` in `tools/serial_monitor.py`.

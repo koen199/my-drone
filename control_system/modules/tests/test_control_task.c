@@ -61,7 +61,7 @@ static void fly(float seconds)
             .orientation = body.orientation,
         };
         TEST_ASSERT_EQUAL_INT(0, control_task_run(&state, body.omega, body.time_us));
-        step_body(control_task_motor_thrusts());
+        step_body(control_task_get_motor_thrusts());
     }
 }
 
@@ -78,8 +78,8 @@ void test_control_task_disarmed_outputs_zero(void)
     fly(1.0f);
 
     for(int i = 0; i < 4; i++){
-        TEST_ASSERT_EQUAL_FLOAT(0.0f, control_task_motor_thrusts()[i]);
-        TEST_ASSERT_EQUAL_FLOAT(0.0f, control_task_motor_speeds()[i]);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, control_task_get_motor_thrusts()[i]);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, control_task_get_motor_speeds()[i]);
     }
     TEST_ASSERT_EQUAL_FLOAT(0.0f, body.position.z);
 }
@@ -103,7 +103,7 @@ void test_control_task_takeoff_and_hover(void)
     TEST_ASSERT_FLOAT_WITHIN(0.02f, 0.0f, body.speed.z);
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 1.0f, tilt_cos());
 
-    const float *thrust = control_task_motor_thrusts();
+    const float *thrust = control_task_get_motor_thrusts();
     TEST_ASSERT_FLOAT_WITHIN(0.05f, DRONE_MASS * GRAVITY_MAGNITUDE,
                              thrust[0] + thrust[1] + thrust[2] + thrust[3]);
 }
@@ -145,13 +145,13 @@ void test_control_task_same_time_keeps_outputs(void)
     fly(0.1f);
 
     float before[4];
-    for(int i = 0; i < 4; i++) before[i] = control_task_motor_thrusts()[i];
+    for(int i = 0; i < 4; i++) before[i] = control_task_get_motor_thrusts()[i];
 
     // A very different state at an unchanged time must not change anything
     const EskState_t state = {.position = {0, 0, 50.0f}, .orientation = {.w = 1.0f}};
     control_task_run(&state, (vec3){0, 0, 0}, body.time_us - DT_US);
 
-    for(int i = 0; i < 4; i++) TEST_ASSERT_EQUAL_FLOAT(before[i], control_task_motor_thrusts()[i]);
+    for(int i = 0; i < 4; i++) TEST_ASSERT_EQUAL_FLOAT(before[i], control_task_get_motor_thrusts()[i]);
 }
 
 void test_control_task_disarm_cuts_thrust(void)
@@ -162,7 +162,7 @@ void test_control_task_disarm_cuts_thrust(void)
     fly(2.0f);
     control_task_arm(0);
 
-    for(int i = 0; i < 4; i++) TEST_ASSERT_EQUAL_FLOAT(0.0f, control_task_motor_thrusts()[i]);
+    for(int i = 0; i < 4; i++) TEST_ASSERT_EQUAL_FLOAT(0.0f, control_task_get_motor_thrusts()[i]);
 }
 
 int main(void)
